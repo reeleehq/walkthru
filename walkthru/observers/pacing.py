@@ -101,10 +101,16 @@ class WallClockPacer:
         elif isinstance(event, (AfterCommand, BeatEvent)):
             self._effect_done = True
         elif isinstance(event, CommandError):
-            self._effect_done = False  # the engine skips the gate of a command that raised
+            self._effect_done = (
+                False  # the engine skips the gate of a command that raised
+            )
         elif isinstance(event, StepExit):
             done, self._effect_done = self._effect_done, False
-            if self._timeline is not None and event.step.timing.wait_for is not None and done:
+            if (
+                self._timeline is not None
+                and event.step.timing.wait_for is not None
+                and done
+            ):
                 self._resume_after_gate(event.step)
         elif isinstance(event, DemoEnd):
             if self._timeline is not None:

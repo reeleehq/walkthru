@@ -399,7 +399,9 @@ def _filmed_narration(timeline, in_points: Mapping[str, float], *, at_s: float):
         step_id = n.segment.anchor.step_id
         if step_id not in in_points:
             continue  # never filmed: nothing to speak over
-        start = round((in_points[step_id] - at_s) * 1000) + n.segment.anchor.local_offset_ms
+        start = (
+            round((in_points[step_id] - at_s) * 1000) + n.segment.anchor.local_offset_ms
+        )
         placed.append((max(0, start), n))
     moved, cursor = [], 0
     for start, n in sorted(placed, key=lambda p: (p[0], p[1].start_ms)):
