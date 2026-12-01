@@ -19,10 +19,12 @@ genuinely delays that step's command.
   Because ``resolve_timeline`` already folds every ``hold_after_ms`` into the next step's start,
   pacing each step start reproduces the whole authored timeline with no separate hold logic.
 * On :class:`~walkthru.core.events.StepExit` of a step with a ``waitFor`` gate — a gate's wait is
-  wall-clock fact, not timeline time (DECISIONS §D13), so when the gate opened after the step's
-  authored end (``start_ms + durationMs``) the schedule resumes from that moment: the step's
-  ``holdAfterMs`` (the settle after the content appeared) and every later step keep their authored
-  lengths, shifted by the wait (#18). Without a gate nothing shifts.
+  wall-clock fact, not timeline time (DECISIONS §D13), so the part of it that ran past the step's
+  authored end is added to the schedule: the step's ``holdAfterMs`` (the settle after the content
+  appeared) and every later step keep their authored lengths, shifted by that wait (#18). The gate
+  is timed from the step's effect (``AfterCommand``, or the beat) to ``StepExit``, so a slow
+  command is not counted as gate time; a command that raised is not gated (the engine skips the
+  gate) and shifts nothing. Without a gate nothing shifts.
 * On :class:`~walkthru.core.events.DemoEnd` — hold until the full ``total_ms`` so the last step
   keeps its on-screen time (and trailing hold) before the recorder stops.
 
@@ -38,7 +40,16 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Optional
 
-from walkthru.core.events import DemoEnd, DemoStart, Event, StepEnter, StepExit
+from walkthru.core.events import (
+    AfterCommand,
+    BeatEvent,
+    CommandError,
+    DemoEnd,
+    DemoStart,
+    Event,
+    StepEnter,
+    StepExit,
+)
 from walkthru.core.timeline import Timeline, resolve_timeline
 
 #: Returns a monotonically increasing time in **seconds** (e.g. :func:`time.monotonic`).
@@ -76,6 +87,8 @@ class WallClockPacer:
         self._speed = speed
         self._t0: Optional[float] = None
         self._timeline: Optional[Timeline] = None
+        #: When the current gated step's effect was done (its gate's wait starts there).
+        self._effect_done: Optional[float] = None
 
     async def __call__(self, event: Event) -> None:
         """Gate step execution and the final hold against the wall clock (no-op for other events)."""
@@ -85,20 +98,30 @@ class WallClockPacer:
         elif isinstance(event, StepEnter):
             if self._timeline is not None:
                 await self._wait_until_ms(self._timeline.step(event.step.id).start_ms)
+        elif isinstance(event, (AfterCommand, BeatEvent)):
+            self._effect_done = self._clock()
+        elif isinstance(event, CommandError):
+            self._effect_done = None  # the engine skips the gate of a command that raised
         elif isinstance(event, StepExit):
-            if self._timeline is not None and event.step.timing.wait_for is not None:
-                self._resume_after_gate(event.step)
+            done, self._effect_done = self._effect_done, None
+            if (
+                self._timeline is not None
+                and event.step.timing.wait_for is not None
+                and done is not None
+            ):
+                self._resume_after_gate(event.step, effect_done=done)
         elif isinstance(event, DemoEnd):
             if self._timeline is not None:
                 await self._wait_until_ms(self._timeline.total_ms)
 
-    def _resume_after_gate(self, step) -> None:
-        """Shift the schedule by however late ``step``'s gate opened past its authored end."""
-        slot = self._timeline.step(step.id)
-        authored_end_s = ((slot.start_ms + step.timing.duration_ms) / 1000.0) / self._speed
-        late_s = (self._clock() - (self._t0 or 0.0)) - authored_end_s
+    def _resume_after_gate(self, step, *, effect_done: float) -> None:
+        """Shift the schedule by the part of ``step``'s gate wait (from ``effect_done`` to now)
+        that ran past its authored end."""
+        t0 = self._t0 or 0.0
+        authored_end = t0 + (self._timeline.step(step.id).end_ms / 1000.0) / self._speed
+        late_s = self._clock() - max(authored_end, effect_done)
         if late_s > 0:
-            self._t0 = (self._t0 or 0.0) + late_s
+            self._t0 = t0 + late_s
 
     async def _wait_until_ms(self, target_ms: int) -> None:
         """Sleep until ``target_ms`` of authored time has elapsed since ``DemoStart`` (scaled by speed)."""

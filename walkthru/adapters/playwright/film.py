@@ -385,12 +385,29 @@ def _filmed(document, recording, marks, recorder, outcome, cues, tolerance) -> F
     )
 
 
+def _filmed_narration(timeline, in_points: Mapping[str, float], *, at_s: float):
+    """``timeline`` with each narration segment moved to its step's filmed in-point (seconds
+    into the video, made relative to ``at_s``, the narration track's time 0)."""
+    from dataclasses import replace
+
+    moved = []
+    for n in timeline.narration:
+        step_id = n.segment.anchor.step_id
+        if step_id not in in_points:
+            raise ValueError(f"no in-point for step {step_id!r} (narration {n.segment_id!r})")
+        start = round((in_points[step_id] - at_s) * 1000) + n.segment.anchor.local_offset_ms
+        moved.append(replace(n, start_ms=max(0, start), end_ms=max(0, start) + n.end_ms - n.start_ms))
+    total = max([timeline.total_ms, *(n.end_ms for n in moved)])
+    return replace(timeline, narration=tuple(moved), total_ms=total)
+
+
 def mux_narration(
     video: Union[str, Path],
     document: DemoDocument,
     out: Union[str, Path],
     *,
     at_s: float,
+    in_points: Optional[Mapping[str, float]] = None,
     audio_path: Optional[Union[str, Path]] = None,
     assembler: Optional[Callable] = None,
     ffmpeg: str = "ffmpeg",
@@ -405,6 +422,12 @@ def mux_narration(
     before it), so a player that ignores a stream's start time still plays it in sync; the
     picture is copied, not re-encoded.
 
+    ``in_points`` (``Filmed.in_points``): place each narration segment at its anchor step's
+    *filmed* in-point (plus its ``localOffsetMs``) instead of its authored time. Pass it whenever
+    the film's steps did not start on their authored moments, e.g. after a ``waitFor`` gate that
+    opened late (the pacer shifts every later step by the wait, #18): without it every later line
+    plays early by that wait. Default ``None``: the authored timeline, from ``at_s``.
+
     Raises:
         ValueError: the document has no narration audio to lay down.
     """
@@ -413,9 +436,10 @@ def mux_narration(
 
     out = Path(out)
     audio = Path(audio_path) if audio_path else out.with_suffix(".narration.wav")
-    track = assemble_narration_audio(
-        resolve_timeline(document), audio, assembler=assembler
-    )
+    timeline = resolve_timeline(document)
+    if in_points is not None:
+        timeline = _filmed_narration(timeline, in_points, at_s=at_s)
+    track = assemble_narration_audio(timeline, audio, assembler=assembler)
     if track is None:
         raise ValueError(
             "the document has no narration audio (no segment has an audioRef)"

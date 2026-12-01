@@ -3,8 +3,9 @@
 Each example is run as a subprocess exactly as a reader would (``python examples/<name>.py``),
 asserting a clean exit and a sentinel line of output. This guards against the examples drifting
 out of sync with the public API (a renamed export or changed signature breaks them here, in CI,
-rather than silently in the README). The examples are deliberately pure-core, so this needs no
-optional dependency.
+rather than silently in the README). The examples are pure-core, so this needs no optional
+dependency — except ``filmed_wait_demo.py`` (#18), which films a real headless Chromium and skips
+itself where Playwright, its browser or ffmpeg is missing.
 """
 
 from __future__ import annotations

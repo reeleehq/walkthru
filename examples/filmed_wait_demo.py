@@ -64,6 +64,8 @@ setTimeout(() => {{
 </script></body></html>"""
 
 CHART = Locator(strategy="css", value="#chart")
+#: What Playwright says when its browser is not installed, or cannot start on this host.
+BROWSER_MISSING = ("Executable doesn't exist", "playwright install", "missing dependencies")
 
 
 def demo_document(url: str, *, gated: bool = True) -> DemoDocument:
@@ -158,9 +160,9 @@ async def main(out_dir: Path) -> int:
     page.write_text(PAGE)
     try:
         gated = await film(demo_document(page.as_uri()), out_dir / "gated.mp4")
-    except Exception as e:  # noqa: BLE001 - a browser that is not installed is the common case
-        if "Executable doesn't exist" in str(e):
-            print("skipped: needs a Playwright Chromium (playwright install chromium)")
+    except Exception as e:  # noqa: BLE001 - a browser that cannot start is the common case
+        if any(s in str(e) for s in BROWSER_MISSING):
+            print(f"skipped: needs a Playwright Chromium that starts ({str(e).splitlines()[0][:120]})")
             return 0
         raise
     ungated = await film(demo_document(page.as_uri(), gated=False), out_dir / "ungated.mp4")
@@ -177,6 +179,7 @@ async def main(out_dir: Path) -> int:
     if not (gated.outcome.ok and shown and not shown_ungated and gated.missed_cues == ()):
         print("FAILED: the gate did not hold the film until the chart was on screen")
         return 1
+    print(f"films in {out_dir}")
     print("Gate verified: the film waited for the chart")
     return 0
 
