@@ -163,11 +163,11 @@ def test_a_failed_gated_command_shifts_nothing():
     assert ran["app.look"] == 2.0 and end == 2.0  # caught up, as after any slow step
 
 
-def test_only_the_gate_s_wait_shifts_not_a_slow_command():
-    # a 1.0 s command (0.5 s past its slot) then a 1.0 s gate: only the gate's 1.0 s is added,
-    # so the schedule runs 1.0 s late, and the command's own overrun is caught up as usual
+def test_a_slow_gated_command_still_keeps_its_settle():
+    # a 1.0 s command (0.5 s past its slot) then a 1.0 s gate: the content is on screen at 2.0 s,
+    # and the settle (the hold) and the next step come after it, whatever took the time
     ran, end = _run_gated_with(1.0, command_s=1.0)
-    assert ran["app.look"] == 2.0 and end == 0.8 + 1.0 + 1.0
+    assert ran["app.look"] == 2.0 + 0.3 and end == 2.3 + 1.0
 
 
 def test_the_shift_scales_with_speed():

@@ -583,3 +583,35 @@ def test_mux_places_each_line_at_its_step_s_filmed_in_point(tmp_path):
     mux_narration(tmp_path / "v.mp4", doc, tmp_path / "o.mp4", at_s=0.5, in_points={"a": 0.5, "b": 3.5},
                   assembler=assembler, runner=runner)  # fmt: skip
     assert seen["slots"][:3] == [0.5, 2.5, 0.5]  # filmed: two follows its step, 3.0 s in
+
+
+def test_mux_never_overlaps_lines_and_skips_unfilmed_steps(tmp_path):
+    # review of #55: a step that overran pushes the next line, never onto the previous one; a
+    # line whose step was never filmed (a stopped film) is left out
+    from walkthru.core.schema import Command, CommandStep, DemoDocument, NarrationAnchor, NarrationSegment, Section, Timing, Tracks
+
+    def segment(sid, step):
+        return NarrationSegment(id=sid, text=sid, anchor=NarrationAnchor(step_id=step, duration_ms=1000),
+                                audio_ref=AssetRef(uri=str(tmp_path / f"{sid}.wav")))  # fmt: skip
+
+    doc = DemoDocument(
+        id="n",
+        sections=[Section(id="s", steps=[
+            CommandStep(id=k, command=Command(id=k), timing=Timing(duration_ms=1000)) for k in "abcd"
+        ])],
+        tracks=Tracks(narration=[segment(f"n{k}", k) for k in "abcd"]),
+    )  # fmt: skip
+    seen = {}
+
+    def assembler(slots, *, output):
+        seen["slots"] = [(clip is not None, round(d, 3)) for clip, d in slots]
+        output.write_bytes(b"")
+        return output
+
+    # b overran into c's slot (c filmed 0.5 s after b began, b's line lasts 1 s); d never filmed
+    mux_narration(tmp_path / "v.mp4", doc, tmp_path / "o.mp4", at_s=0.0,
+                  in_points={"a": 0.0, "b": 1.5, "c": 2.0}, assembler=assembler,
+                  runner=lambda argv, **kw: None)  # fmt: skip
+    lines = [d for spoken, d in seen["slots"] if spoken]
+    assert lines == [1.0, 1.0, 1.0]  # a, b, c: three lines, d left out
+    assert seen["slots"][:4] == [(True, 1.0), (False, 0.5), (True, 1.0), (True, 1.0)]  # c right after b

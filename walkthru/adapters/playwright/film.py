@@ -387,16 +387,25 @@ def _filmed(document, recording, marks, recorder, outcome, cues, tolerance) -> F
 
 def _filmed_narration(timeline, in_points: Mapping[str, float], *, at_s: float):
     """``timeline`` with each narration segment moved to its step's filmed in-point (seconds
-    into the video, made relative to ``at_s``, the narration track's time 0)."""
+    into the video, made relative to ``at_s``, the narration track's time 0).
+
+    A line never starts before the one before it has ended (a step that overran pushes the
+    next step's line later, and two lines must not overlap: the track is sequential); a line
+    whose step was never filmed (a film stopped early) is left out."""
     from dataclasses import replace
 
-    moved = []
+    placed = []
     for n in timeline.narration:
         step_id = n.segment.anchor.step_id
         if step_id not in in_points:
-            raise ValueError(f"no in-point for step {step_id!r} (narration {n.segment_id!r})")
+            continue  # never filmed: nothing to speak over
         start = round((in_points[step_id] - at_s) * 1000) + n.segment.anchor.local_offset_ms
-        moved.append(replace(n, start_ms=max(0, start), end_ms=max(0, start) + n.end_ms - n.start_ms))
+        placed.append((max(0, start), n))
+    moved, cursor = [], 0
+    for start, n in sorted(placed, key=lambda p: (p[0], p[1].start_ms)):
+        start = max(start, cursor)
+        cursor = start + n.end_ms - n.start_ms
+        moved.append(replace(n, start_ms=start, end_ms=cursor))
     total = max([timeline.total_ms, *(n.end_ms for n in moved)])
     return replace(timeline, narration=tuple(moved), total_ms=total)
 
