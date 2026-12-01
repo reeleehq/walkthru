@@ -71,3 +71,127 @@ def test_pacer_defaults_need_no_injection():
     # Constructing with defaults (time.monotonic / asyncio.sleep) must not require arguments.
     pacer = WallClockPacer()
     assert pacer is not None
+
+
+def _gated_demo(*, hold_ms: int = 300):
+    from walkthru.core.schema import (
+        Command,
+        CommandStep,
+        DemoDocument,
+        ElementReady,
+        Locator,
+        Section,
+        Target,
+        Timing,
+    )
+
+    chart = Target(primary=Locator(strategy="css", value="#chart"))
+    return DemoDocument(
+        id="gated",
+        sections=[
+            Section(
+                id="s",
+                steps=[
+                    CommandStep(
+                        id="open",
+                        command=Command(id="app.open"),
+                        timing=Timing(
+                            duration_ms=500,
+                            hold_after_ms=hold_ms,
+                            wait_for=ElementReady(target=chart),
+                        ),
+                    ),
+                    CommandStep(id="look", command=Command(id="app.look"), timing=Timing(duration_ms=1000)),
+                ],
+            )
+        ],
+    )
+
+
+def _run_gated(gate_s: float):
+    """Play the gated demo with a gate that takes ``gate_s`` of the fake clock; return the
+    fake time each step's command ran at, and the time the run ended."""
+    clock = FakeClock()
+    ran: dict[str, float] = {}
+
+    async def executor(command):
+        ran[command.id] = clock.t
+
+    async def waiter(condition):
+        clock.t += gate_s  # the content takes this long to appear
+
+    pacer = WallClockPacer(clock=clock.now, sleep=clock.sleep)
+    asyncio.run(play(_gated_demo(), executor, observers=[pacer], waiter=waiter))
+    return ran, clock.t
+
+
+def test_a_late_gate_shifts_the_rest_of_the_schedule_by_its_wait():
+    # #18: the gate opens 2.0 s in, 1.5 s after the step's authored end (0.5 s); the hold
+    # (the settle after the content appeared) and the next step keep their lengths
+    ran, end = _run_gated(2.0)
+    assert ran["app.look"] == 2.0 + 0.3  # the gate's opening + the hold
+    assert end == 2.0 + 0.3 + 1.0  # the last step keeps its authored length
+
+
+def test_an_early_gate_changes_nothing():
+    ran, end = _run_gated(0.2)  # open before the step's authored end: the authored schedule
+    assert ran["app.look"] == 0.8 and end == 1.8
+
+
+def _run_gated_with(gate_s: float, *, command_s: float = 0.0, fail: bool = False, speed: float = 1.0):
+    clock = FakeClock()
+    ran: dict[str, float] = {}
+
+    async def executor(command):
+        ran[command.id] = clock.t
+        if command.id == "app.open":
+            clock.t += command_s  # the gated step's command itself takes this long
+        if fail and command.id == "app.open":
+            raise RuntimeError("the page did not load")
+
+    async def waiter(condition):
+        clock.t += gate_s
+
+    pacer = WallClockPacer(clock=clock.now, sleep=clock.sleep, speed=speed)
+    asyncio.run(play(_gated_demo(), executor, observers=[pacer], waiter=waiter))
+    return ran, clock.t
+
+
+def test_a_failed_gated_command_shifts_nothing():
+    # the engine skips the gate of a command that raised: no gate time, the authored schedule
+    ran, end = _run_gated_with(2.0, command_s=2.0, fail=True)
+    assert ran["app.look"] == 2.0 and end == 2.0  # caught up, as after any slow step
+
+
+def test_a_slow_gated_command_still_keeps_its_settle():
+    # a 1.0 s command (0.5 s past its slot) then a 1.0 s gate: the content is on screen at 2.0 s,
+    # and the settle (the hold) and the next step come after it, whatever took the time
+    ran, end = _run_gated_with(1.0, command_s=1.0)
+    assert ran["app.look"] == 2.0 + 0.3 and end == 2.3 + 1.0
+
+
+def test_the_shift_scales_with_speed():
+    ran, end = _run_gated_with(2.0, speed=2.0)  # at 2x the step ends at 0.25 s, the hold is 0.15 s
+    assert ran["app.look"] == 2.0 + 0.15 and end == 2.15 + 0.5
+
+
+def test_two_late_gates_each_shift_the_rest():
+    from walkthru.core.schema import Command, CommandStep, DemoDocument, ElementReady, Locator, Section, Target, Timing
+
+    gate = ElementReady(target=Target(primary=Locator(strategy="css", value="#x")))
+    doc = DemoDocument(id="two", sections=[Section(id="s", steps=[
+        CommandStep(id=f"s{i}", command=Command(id=f"app.{i}"), timing=Timing(duration_ms=500, wait_for=gate))
+        for i in range(3)
+    ])])  # fmt: skip
+    clock = FakeClock()
+    ran: dict[str, float] = {}
+
+    async def executor(command):
+        ran[command.id] = clock.t
+
+    async def waiter(condition):
+        clock.t += 1.0
+
+    asyncio.run(play(doc, executor, observers=[WallClockPacer(clock=clock.now, sleep=clock.sleep)], waiter=waiter))
+    assert ran == {"app.0": 0.0, "app.1": 1.0, "app.2": 2.0}  # each gate opens 0.5 s past its step
+    assert clock.t == 3.0

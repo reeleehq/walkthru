@@ -1,7 +1,8 @@
 """When each step *actually* started — the bridge between a recording and its timeline.
 
-:class:`~walkthru.observers.pacing.WallClockPacer` makes each step start at its authored moment,
-but a command can still overrun its slot, and a recording started a little before the first step.
+:class:`~walkthru.observers.pacing.WallClockPacer` makes each step start at its authored moment
+(shifted after a ``waitFor`` gate that opened late, #18), but a command can still overrun its slot,
+and a recording started a little before the first step.
 A film cut from the recording therefore needs each step's *observed* start, in the recording's own
 clock, not its planned one. :class:`StepMarks` is the observer that writes those down, and
 :func:`in_points` maps them into a recording that started at ``origin``.
@@ -70,7 +71,9 @@ def overruns(
 
     A cut that plays each step for its planned length loses an overrun's tail: whatever the
     command was still doing on screen. This names them, so the slot can be lengthened (or the
-    command made quicker) before the film is cut.
+    command made quicker) before the film is cut. A step with a ``waitFor`` gate that opened late
+    overruns by its wait: that is footage of the content arriving, not a slot too short, and a cut
+    may well drop it (the steps after it keep their lengths: the pacer resumed from the gate, #18).
     """
     ordered = [s for s in timeline.steps if s.step_id in starts]
     found: dict[str, int] = {}

@@ -549,3 +549,69 @@ def test_a_real_page_is_filmed_with_its_gestures_and_cues(tmp_path):
     assert (tmp_path / "real.mp4").stat().st_size > 0
     assert 0 <= filmed.in_points["open"] < filmed.in_points["press"]
     assert filmed.missed_cues == ()
+
+
+def test_mux_places_each_line_at_its_step_s_filmed_in_point(tmp_path):
+    # #18: after a late gate the steps start later than authored; with in_points each line
+    # follows its step, without them (the default) the authored timeline is kept
+    from walkthru.core.schema import Command, CommandStep, DemoDocument, NarrationAnchor, NarrationSegment, Section, Timing, Tracks
+
+    def segment(sid, step):
+        return NarrationSegment(id=sid, text=sid, anchor=NarrationAnchor(step_id=step, duration_ms=500),
+                                audio_ref=AssetRef(uri=str(tmp_path / f"{sid}.wav")))  # fmt: skip
+
+    doc = DemoDocument(
+        id="n",
+        sections=[Section(id="s", steps=[
+            CommandStep(id="a", command=Command(id="x"), timing=Timing(duration_ms=1000)),
+            CommandStep(id="b", command=Command(id="y"), timing=Timing(duration_ms=1000)),
+        ])],
+        tracks=Tracks(narration=[segment("one", "a"), segment("two", "b")]),
+    )  # fmt: skip
+    seen = {}
+
+    def assembler(slots, *, output):
+        seen["slots"] = [round(d, 3) for _clip, d in slots]
+        output.write_bytes(b"")
+        return output
+
+    def runner(argv, **kw):
+        return None
+
+    mux_narration(tmp_path / "v.mp4", doc, tmp_path / "o.mp4", at_s=0.5, assembler=assembler, runner=runner)
+    assert seen["slots"][:3] == [0.5, 0.5, 0.5]  # authored: one at 0, silence, two at 1.0
+    mux_narration(tmp_path / "v.mp4", doc, tmp_path / "o.mp4", at_s=0.5, in_points={"a": 0.5, "b": 3.5},
+                  assembler=assembler, runner=runner)  # fmt: skip
+    assert seen["slots"][:3] == [0.5, 2.5, 0.5]  # filmed: two follows its step, 3.0 s in
+
+
+def test_mux_never_overlaps_lines_and_skips_unfilmed_steps(tmp_path):
+    # review of #55: a step that overran pushes the next line, never onto the previous one; a
+    # line whose step was never filmed (a stopped film) is left out
+    from walkthru.core.schema import Command, CommandStep, DemoDocument, NarrationAnchor, NarrationSegment, Section, Timing, Tracks
+
+    def segment(sid, step):
+        return NarrationSegment(id=sid, text=sid, anchor=NarrationAnchor(step_id=step, duration_ms=1000),
+                                audio_ref=AssetRef(uri=str(tmp_path / f"{sid}.wav")))  # fmt: skip
+
+    doc = DemoDocument(
+        id="n",
+        sections=[Section(id="s", steps=[
+            CommandStep(id=k, command=Command(id=k), timing=Timing(duration_ms=1000)) for k in "abcd"
+        ])],
+        tracks=Tracks(narration=[segment(f"n{k}", k) for k in "abcd"]),
+    )  # fmt: skip
+    seen = {}
+
+    def assembler(slots, *, output):
+        seen["slots"] = [(clip is not None, round(d, 3)) for clip, d in slots]
+        output.write_bytes(b"")
+        return output
+
+    # b overran into c's slot (c filmed 0.5 s after b began, b's line lasts 1 s); d never filmed
+    mux_narration(tmp_path / "v.mp4", doc, tmp_path / "o.mp4", at_s=0.0,
+                  in_points={"a": 0.0, "b": 1.5, "c": 2.0}, assembler=assembler,
+                  runner=lambda argv, **kw: None)  # fmt: skip
+    lines = [d for spoken, d in seen["slots"] if spoken]
+    assert lines == [1.0, 1.0, 1.0]  # a, b, c: three lines, d left out
+    assert seen["slots"][:4] == [(True, 1.0), (False, 0.5), (True, 1.0), (True, 1.0)]  # c right after b
