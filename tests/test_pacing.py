@@ -71,3 +71,68 @@ def test_pacer_defaults_need_no_injection():
     # Constructing with defaults (time.monotonic / asyncio.sleep) must not require arguments.
     pacer = WallClockPacer()
     assert pacer is not None
+
+
+def _gated_demo(*, hold_ms: int = 300):
+    from walkthru.core.schema import (
+        Command,
+        CommandStep,
+        DemoDocument,
+        ElementReady,
+        Locator,
+        Section,
+        Target,
+        Timing,
+    )
+
+    chart = Target(primary=Locator(strategy="css", value="#chart"))
+    return DemoDocument(
+        id="gated",
+        sections=[
+            Section(
+                id="s",
+                steps=[
+                    CommandStep(
+                        id="open",
+                        command=Command(id="app.open"),
+                        timing=Timing(
+                            duration_ms=500,
+                            hold_after_ms=hold_ms,
+                            wait_for=ElementReady(target=chart),
+                        ),
+                    ),
+                    CommandStep(id="look", command=Command(id="app.look"), timing=Timing(duration_ms=1000)),
+                ],
+            )
+        ],
+    )
+
+
+def _run_gated(gate_s: float):
+    """Play the gated demo with a gate that takes ``gate_s`` of the fake clock; return the
+    fake time each step's command ran at, and the time the run ended."""
+    clock = FakeClock()
+    ran: dict[str, float] = {}
+
+    async def executor(command):
+        ran[command.id] = clock.t
+
+    async def waiter(condition):
+        clock.t += gate_s  # the content takes this long to appear
+
+    pacer = WallClockPacer(clock=clock.now, sleep=clock.sleep)
+    asyncio.run(play(_gated_demo(), executor, observers=[pacer], waiter=waiter))
+    return ran, clock.t
+
+
+def test_a_late_gate_shifts_the_rest_of_the_schedule_by_its_wait():
+    # #18: the gate opens 2.0 s in, 1.5 s after the step's authored end (0.5 s); the hold
+    # (the settle after the content appeared) and the next step keep their lengths
+    ran, end = _run_gated(2.0)
+    assert ran["app.look"] == 2.0 + 0.3  # the gate's opening + the hold
+    assert end == 2.0 + 0.3 + 1.0  # the last step keeps its authored length
+
+
+def test_an_early_gate_changes_nothing():
+    ran, end = _run_gated(0.2)  # open before the step's authored end: the authored schedule
+    assert ran["app.look"] == 0.8 and end == 1.8

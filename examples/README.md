@@ -32,6 +32,22 @@ replay reproduces the captured commands exactly.
 Demonstrates: the two modes are **inverses over one data model** — capture → document → play
 round-trips losslessly.
 
+## `filmed_wait_demo.py` — film a page whose content arrives late (issue #18)
+
+The generative path end to end, on a real headless Chromium: a Demo Document that **navigates**,
+**waits** for an element that appears seconds later (`timing.waitFor: ElementReady`), **holds**
+while it settles (`holdAfterMs`), is **filmed** by `film_document` (the Playwright command player,
+readiness waiter and CDP screencast recorder) and **exported** as a GIF by `GifRenderTarget`. It
+checks its own film: the chart is on screen when the next step starts, and is not when the same
+document is filmed without the gate.
+
+```bash
+# needs the playwright extra, a Playwright Chromium (`playwright install chromium`) and ffmpeg
+python examples/filmed_wait_demo.py out/
+```
+
+Without Playwright, its Chromium or ffmpeg it says what is missing and exits cleanly.
+
 ## Where the real adapters plug in
 
 These examples use an in-memory `executor` and a fixed invocation stream so they stay

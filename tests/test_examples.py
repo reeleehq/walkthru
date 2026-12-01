@@ -41,3 +41,21 @@ def test_example_runs(script: str, sentinel: str) -> None:
     assert sentinel in result.stdout, (
         f"{script} missing sentinel {sentinel!r}:\n{result.stdout}"
     )
+
+
+def test_the_filmed_wait_example_films_the_chart_once_it_is_there(tmp_path) -> None:
+    """#18's worked example on a real headless Chromium: navigate, wait for an element that
+    arrives late, hold, film, export. It checks its own film (the chart is on screen when the
+    step after the gate starts, and is not without the gate); where Playwright, its Chromium or
+    ffmpeg is missing it says so and exits cleanly, and this test skips."""
+    result = subprocess.run(
+        [sys.executable, str(EXAMPLES_DIR / "filmed_wait_demo.py"), str(tmp_path)],
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert result.returncode == 0, f"exited {result.returncode}:\n{result.stdout}\n{result.stderr}"
+    if result.stdout.startswith("skipped:"):
+        pytest.skip(result.stdout.strip())
+    assert "Gate verified: the film waited for the chart" in result.stdout, result.stdout
+    assert (tmp_path / "gated.mp4").stat().st_size > 0 and (tmp_path / "gated.gif").exists()

@@ -371,8 +371,17 @@ makes that a failing test rather than a promise, and §D11's table carries the b
   precondition means everything filmed after it is against an unknown screen. The waiter's
   exception propagates, which means the walk ends *without* `DemoEnd`: an observer holding a
   resource must be closed by the caller, not by waiting for the terminal event. Emitting a failed
-  `DemoEnd` first is a plausible alternative; it changes abort semantics for every observer and was
-  left to whoever wires the first end-to-end recorder run (#18 items 2–3).
+  `DemoEnd` first was the alternative, left to whoever wired the first end-to-end recorder run
+  (#18 items 2–3). **Settled (2026-12-01): no `DemoEnd`.** That run is `film_document` (#46) and
+  `examples/filmed_wait_demo.py` (#18 item 3): the caller that owns the recorder stops it on any
+  exception, so the terminal event is not needed to release it, and the abort semantics of every
+  other observer stay as they are.
+- **A late gate shifts the pacing, not the timeline.** Filming paces each step to its authored
+  moment (`WallClockPacer`). A gate that opens after its step's authored end would otherwise eat
+  the step's `holdAfterMs` and every later step's slot; the pacer instead resumes the schedule from
+  the gate's opening, so the settle and the rest keep their authored lengths. The timeline is
+  untouched (the first bullet stays true); only the wall clock moves, and only after a gate that
+  was late. Found by filming #18's example: without it the callout step got 0.1 s.
 
 **"Appeared **and** settled" needed no new vocabulary:** `waitFor` observes arrival, the existing
 `holdAfterMs` covers the animation.
