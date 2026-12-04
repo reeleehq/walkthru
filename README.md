@@ -173,7 +173,7 @@ cap = capture_passage(
 render_highlight_clip(cap, "clips/a.mp4", duration=8.0, sweep=(1.0, 3.6))
 ```
 
-To time the sweep to the narration instead of by hand, `from walkthru.evidence import sweep_from_words`: `sweep_from_words(segment.word_timings, quote, origin_ms=clip_start_ms)` gives the `(start, end)` seconds in which the narration speaks the quote, or `None` when it does not say it (keep the default sweep then).
+To time the sweep to the narration instead of by hand, `from walkthru.evidence import sweep_from_words`: `sweep_from_words(segment.word_timings, quote, origin_ms=clip_start_ms)` gives the `(start, end)` seconds in which the narration speaks the quote (`nth=` for a quote spoken twice, `until_ms=` to stop at the clip's end), or `None` when it does not say it or the segment has no timings (keep the default sweep then).
 
 `sweep=(start, end)` is when, in seconds from the clip's start, the marker crosses the passage: set it to the times the narration speaks the quote (from your TTS or forced-alignment word timings).
 
