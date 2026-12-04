@@ -615,3 +615,51 @@ def test_mux_never_overlaps_lines_and_skips_unfilmed_steps(tmp_path):
     lines = [d for spoken, d in seen["slots"] if spoken]
     assert lines == [1.0, 1.0, 1.0]  # a, b, c: three lines, d left out
     assert seen["slots"][:4] == [(True, 1.0), (False, 0.5), (True, 1.0), (True, 1.0)]  # c right after b
+
+
+def test_mux_warns_or_raises_when_narration_runs_past_the_video(tmp_path):
+    # #56: lines pushed past the end of the recording are named, not silently cut off
+    import warnings
+    from types import SimpleNamespace
+
+    import pytest
+
+    from walkthru.adapters.playwright import NarrationOverrunError, NarrationOverrunWarning
+    from walkthru.core.schema import Command, CommandStep, DemoDocument, NarrationAnchor, NarrationSegment, Section, Timing, Tracks
+
+    def segment(sid, step):
+        return NarrationSegment(id=sid, text=sid, anchor=NarrationAnchor(step_id=step, duration_ms=1000),
+                                audio_ref=AssetRef(uri=str(tmp_path / f"{sid}.wav")))  # fmt: skip
+
+    doc = DemoDocument(
+        id="n",
+        sections=[Section(id="s", steps=[
+            CommandStep(id=k, command=Command(id=k), timing=Timing(duration_ms=1000)) for k in "ab"
+        ])],
+        tracks=Tracks(narration=[segment(f"n{k}", k) for k in "ab"]),
+    )  # fmt: skip
+
+    def assembler(slots, *, output):
+        output.write_bytes(b"")
+        return output
+
+    def run(duration_s, **kw):
+        return mux_narration(tmp_path / "v.mp4", doc, tmp_path / "o.mp4", at_s=0.0,
+                             in_points={"a": 0.0, "b": 1.0}, assembler=assembler,
+                             runner=lambda argv, **k: None,
+                             prober=lambda v: SimpleNamespace(duration_ms=int(duration_s * 1000)), **kw)  # fmt: skip
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        run(2.0)  # both lines fit: no warning
+    with pytest.warns(NarrationOverrunWarning, match=r"nb \(ends 2\.0s\)"):
+        run(1.5)  # b's line ends at 2.0 s, after the 1.5 s video
+    with pytest.raises(NarrationOverrunError, match="nb"):
+        run(1.5, strict=True)
+    # an unreadable video length skips the check
+    def broken(v):
+        raise RuntimeError("no ffprobe")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        mux_narration(tmp_path / "v.mp4", doc, tmp_path / "o.mp4", at_s=0.0, assembler=assembler,
+                      runner=lambda argv, **k: None, prober=broken)  # fmt: skip
