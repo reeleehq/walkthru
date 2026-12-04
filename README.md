@@ -173,6 +173,8 @@ cap = capture_passage(
 render_highlight_clip(cap, "clips/a.mp4", duration=8.0, sweep=(1.0, 3.6))
 ```
 
+To time the sweep to the narration instead of by hand, `from walkthru.evidence import sweep_from_words`: `sweep_from_words(segment.word_timings, quote, origin_ms=clip_start_ms)` gives the `(start, end)` seconds in which the narration speaks the quote, or `None` when it does not say it (keep the default sweep then).
+
 `sweep=(start, end)` is when, in seconds from the clip's start, the marker crosses the passage: set it to the times the narration speaks the quote (from your TTS or forced-alignment word timings).
 
 **Highlight only what was verified.** `capture.found` is true only when the passage's boxes passed a check, and `capture.rects` is empty otherwise; a clip of an unverified capture is a gentle push-in with no highlight. When that happens, show the page without a highlight and say so (in the script, the description or the log), never draw boxes by hand. `capture.reason` says why (`not-in-text`, `occluded`, `off-screen`, `invisible`, `mismatch`, `ocr-mismatch`, …) and `capture.verified_by` which check passed:

@@ -10,7 +10,8 @@ Two calls::
 :func:`capture_passage` screenshots a web page (Playwright) or renders a PDF page (PyMuPDF) at the
 quote and returns a :class:`Capture` whose boxes are **verified** to hold the quote; scanned PDF
 pages are re-boxed from OCR (``ocracy``). :func:`render_highlight_clip` eases the camera toward
-the passage while a highlighter sweeps across it between ``sweep[0]`` and ``sweep[1]`` seconds.
+the passage while a highlighter sweeps across it between ``sweep[0]`` and ``sweep[1]`` seconds;
+:func:`sweep_from_words` finds those seconds from the narration's word timings.
 
 The rule this module is built around: **highlight only what verification passed.** A capture with
 ``found=False`` has no boxes; show that page without a highlight, and say so.
@@ -55,6 +56,7 @@ from walkthru.evidence.text import (
     merge_line_boxes,
     normalize_text,
     skeleton,
+    sweep_from_words,
     tokens_agree,
 )
 
@@ -84,6 +86,7 @@ __all__ = [
     "merge_line_boxes",
     "find_word_run",
     "fuzzy_word_run",
+    "sweep_from_words",
     "smoothstep",
     "target_window",
 ]
