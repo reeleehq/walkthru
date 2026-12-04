@@ -150,6 +150,8 @@ filmed = await film_document(
 mux_narration("tour.mp4", doc, "tour-narrated.mp4", at_s=filmed.in_points["open-menu"])
 ```
 
+Lines that end after the recording does (pushed late by overruns or late gates) are named in a `NarrationOverrunWarning`; pass `strict=True` to raise `NarrationOverrunError` instead.
+
 ## Show a source on screen, its quoted passage highlighted
 
 For explainer, educational or historical videos that cite sources: capture the web page or PDF at the quoted passage, then render a short clip where the camera eases toward the passage and a highlighter sweeps across it while the narration speaks those words.

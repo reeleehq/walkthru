@@ -70,6 +70,8 @@ __all__ = [
     "Filmed",
     "FilmStopped",
     "LiveCues",
+    "NarrationOverrunError",
+    "NarrationOverrunWarning",
     "arrival_ring",
     "film_document",
     "mux_narration",
@@ -412,6 +414,71 @@ def _filmed_narration(timeline, in_points: Mapping[str, float], *, at_s: float):
     return replace(timeline, narration=tuple(moved), total_ms=total)
 
 
+class NarrationOverrunWarning(UserWarning):
+    """Narration lines end after the video does (the audio plays past the last frame)."""
+
+
+class NarrationOverrunError(ValueError):
+    """Narration lines end after the video does, and the caller asked for ``strict``."""
+
+
+#: Container durations are rounded; a line ending within this of the end is not an overrun.
+_OVERRUN_SLACK_S = 0.05
+
+
+def _narration_overruns(
+    timeline, *, at_s: float, duration_s: float
+) -> list[tuple[str, float]]:
+    """``(segment id, end in seconds into the video)`` of each narration line of ``timeline``
+    that ends after a ``duration_s``-long video, when the track starts ``at_s`` into it.
+
+    >>> from types import SimpleNamespace as NS
+    >>> n = lambda i, end: NS(segment=NS(id=i, audio_ref="x.wav"), end_ms=end)
+    >>> _narration_overruns(NS(narration=[n("a", 1000), n("b", 4000)]), at_s=1.0, duration_s=4.0)
+    [('b', 5.0)]
+    """
+    return [
+        (n.segment.id, round(at_s + n.end_ms / 1000, 3))
+        for n in timeline.narration
+        if n.segment.audio_ref is not None  # a silent slot plays nothing
+        and at_s + n.end_ms / 1000 > duration_s + _OVERRUN_SLACK_S
+    ]
+
+
+def _video_duration_s(video, *, prober) -> Optional[float]:
+    """Seconds, or ``None`` when ffprobe cannot read it (a missing or silent ffprobe, a
+    recording with no duration): the caller says the check was skipped."""
+    from walkthru.adapters.gif.render_target import GifRenderError, probe_video
+
+    try:
+        return (prober or probe_video)(video).duration_ms / 1000
+    except (GifRenderError, OSError):
+        return None
+
+
+def _check_narration_fits(video, timeline, *, offset_s, strict, prober) -> None:
+    """Warn (``strict``: raise) when a narration line ends after ``video`` does, or when
+    the video's length cannot be read so that could not be checked."""
+    import warnings
+
+    duration_s = _video_duration_s(video, prober=prober)
+    if duration_s is None:
+        message = "could not read the video's length: narration overrun not checked"
+        late = None
+    else:
+        late = _narration_overruns(timeline, at_s=offset_s, duration_s=duration_s)
+        if not late:
+            return
+        names = ", ".join(f"{i} (ends {end:.1f}s)" for i, end in late)
+        message = (
+            f"narration runs past the end of the {duration_s:.1f}s video: {names}; "
+            "lengthen the last step's slot or trim the lines"
+        )
+    if strict:
+        raise NarrationOverrunError(message)
+    warnings.warn(message, NarrationOverrunWarning, stacklevel=3)
+
+
 def mux_narration(
     video: Union[str, Path],
     document: DemoDocument,
@@ -423,6 +490,8 @@ def mux_narration(
     assembler: Optional[Callable] = None,
     ffmpeg: str = "ffmpeg",
     runner: Callable[..., Any] = subprocess.run,
+    strict: bool = False,
+    prober: Optional[Callable[[Union[str, Path]], Any]] = None,
 ) -> Path:
     """``video`` with ``document``'s narration under it, starting ``at_s`` into the video.
 
@@ -439,8 +508,15 @@ def mux_narration(
     opened late (the pacer shifts every later step by the wait, #18): without it every later line
     plays early by that wait. Default ``None``: the authored timeline, from ``at_s``.
 
+    Lines pushed past the end of the video (after overruns or late gates) are named in a
+    :class:`NarrationOverrunWarning`; with ``strict=True`` they raise
+    :class:`NarrationOverrunError` instead, before anything is muxed (the narration would play past
+    the last frame). The video's length is read with ``prober(video)`` (default: ffprobe via
+    ``probe_video``); when it cannot be read that is itself a warning (an error under ``strict``).
+
     Raises:
         ValueError: the document has no narration audio to lay down.
+        NarrationOverrunError: ``strict`` and a line ends after the video does.
     """
     from walkthru.core.timeline import resolve_timeline
     from walkthru.narration.assemble import assemble_narration_audio
@@ -456,6 +532,9 @@ def mux_narration(
             "the document has no narration audio (no segment has an audioRef)"
         )
     delay_ms = max(0, round(at_s * 1000))
+    _check_narration_fits(
+        video, timeline, offset_s=delay_ms / 1000, strict=strict, prober=prober
+    )
     argv = [
         ffmpeg, "-v", "error", "-y",
         "-i", str(video),
