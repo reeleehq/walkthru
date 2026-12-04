@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from difflib import SequenceMatcher
-from typing import Iterable, Optional, Sequence
+from typing import Any, Iterable, Mapping, Optional, Sequence
 
 __all__ = [
     "FOLDS",
@@ -33,6 +33,9 @@ __all__ = [
     "merge_line_boxes",
     "find_word_run",
     "fuzzy_word_run",
+    "sweep_from_words",
+    "DFLT_LAST_WORD_S",
+    "DFLT_SWEEP_MIN_SCORE",
     "tokens_agree",
     "similarity",
 ]
@@ -227,6 +230,100 @@ def fuzzy_word_run(
             if best is None or score > best[2]:
                 best = (i, i + length - 1, score)
     return best
+
+
+#: A narration word's timing gives its start only: how long the last word of a span is held
+#: when nothing after it says (a short word at a natural pace).
+DFLT_LAST_WORD_S = 0.4
+#: The least :func:`similarity` of the matched narration words to the quote (0..100).
+DFLT_SWEEP_MIN_SCORE = 85.0
+
+
+def sweep_from_words(
+    words: Optional[Sequence[Any]],
+    quote: str,
+    *,
+    origin_ms: int = 0,
+    until_ms: Optional[int] = None,
+    end_ms: Optional[int] = None,
+    nth: int = 0,
+    last_word_s: float = DFLT_LAST_WORD_S,
+    min_score: float = DFLT_SWEEP_MIN_SCORE,
+    slack: int = 2,
+) -> Optional[tuple[float, float]]:
+    """The ``(start, end)`` seconds in which narration speaks ``quote``: a highlighter sweep.
+
+    ``words`` are the narration's word timings: objects with ``word`` and ``t_ms``
+    (:class:`~walkthru.core.schema.WordTiming`), ``{"word": ..., "t_ms": ...}`` mappings or
+    ``(word, t_ms)`` pairs, in order, each timed at the moment the word *starts*; ``None`` (a
+    segment with no timings) gives ``None``. Only the words that start in ``[origin_ms,
+    until_ms)`` are searched, so a clip over part of the narration finds the quote *it* holds
+    (``until_ms`` defaults to no limit). ``nth`` picks the ``nth`` occurrence of a quote spoken
+    more than once; the first (``nth=0``) may also be a near match (as :func:`fuzzy_word_run`
+    finds one), the others must be exact words.
+
+    The result is the span from the first matched word's start to the end of the last: the next
+    word's start, else ``end_ms`` (when the narration ends), else ``last_word_s`` after the last
+    word starts. It is in seconds from ``origin_ms``, so it can go straight to
+    ``render_highlight_clip(..., sweep=...)`` for a clip that starts there.
+
+    ``None`` when the narration does not say the quote: the match must score at least
+    ``min_score`` AND pass :func:`tokens_agree` (a dropped "not" barely moves a whole-string
+    score). The caller then keeps the clip's default sweep rather than highlighting words the
+    narration did not speak. A script that writes "12%" or "don't" where the timings spell
+    "twelve percent" or "do not" does not match either: speech timings spell numbers and
+    contractions their own way, so quote what is spoken.
+
+    >>> words = [("It", 0), ("was", 200), ("the", 400), ("best", 600), ("of", 900), ("times", 1100)]
+    >>> sweep_from_words(words, "the best of times")
+    (0.4, 1.5)
+    >>> sweep_from_words(words, "the best", origin_ms=400)  # in a clip that starts at 0.4 s
+    (0.0, 0.5)
+    >>> sweep_from_words(words, "the worst of times") is None
+    True
+    """
+    pairs = [_word_pair(w) for w in words or ()]
+    pairs = [
+        (i, w, t)
+        for i, (w, t) in enumerate(pairs)
+        if t >= origin_ms and (until_ms is None or t < until_ms)
+    ]
+    if not pairs:
+        return None
+    texts = [w for _, w, _ in pairs]
+    run = find_word_run(texts, quote, nth=nth)
+    if run is not None:
+        first, last, score = run[0], run[1], 100.0
+    elif nth == 0:
+        fuzzy = fuzzy_word_run(texts, quote, slack=slack)
+        if fuzzy is None:
+            return None
+        first, last, score = fuzzy
+    else:
+        return None
+    if score < min_score or not tokens_agree(" ".join(texts[first : last + 1]), quote):
+        return None
+    start_ms = pairs[first][2]
+    if last + 1 < len(pairs):
+        stop_ms = pairs[last + 1][2]
+    elif end_ms is not None:
+        stop_ms = end_ms
+    else:
+        stop_ms = pairs[last][2] + round(last_word_s * 1000)
+    if until_ms is not None:
+        stop_ms = min(stop_ms, until_ms)
+    if stop_ms <= start_ms:
+        return None
+    return (start_ms - origin_ms) / 1000, (stop_ms - origin_ms) / 1000
+
+
+def _word_pair(word: Any) -> tuple[str, int]:
+    """``(word, t_ms)`` from a ``WordTiming``, a mapping or a pair."""
+    if isinstance(word, Mapping):
+        return str(word["word"]), int(word["t_ms"])
+    if isinstance(word, Sequence) and not isinstance(word, str):
+        return str(word[0]), int(word[1])
+    return str(word.word), int(word.t_ms)
 
 
 def _tokens(text: str) -> list[str]:

@@ -125,3 +125,81 @@ def test_capture_passage_routes_by_kind_and_sniff(monkeypatch, tmp_path):
     assert seen == ["http://x.test/pdf/1", "http://x.test/pdf/2"]
     with pytest.raises(ValueError, match="kind"):
         capture_passage("x", "q", out=tmp_path / "o", kind="doc")
+
+
+# --- sweep_from_words (#41) -------------------------------------------------------
+
+
+def _timed():
+    from walkthru.core.schema import WordTiming
+
+    return [WordTiming(word=w, t_ms=t) for w, t in
+            [("It", 0), ("was", 200), ("the", 400), ("best", 600), ("of", 900), ("times,", 1100)]]  # fmt: skip
+
+
+def test_sweep_spans_the_quote_in_narration_time():
+    from walkthru.evidence import sweep_from_words
+
+    words = _timed()
+    assert sweep_from_words(words, "the best of") == (0.4, 1.1)  # to the next word's start
+    assert sweep_from_words(words, "It was the") == (0.0, 0.6)
+    # a (word, t_ms) pair works the same, and punctuation and case do not matter
+    assert sweep_from_words([(w.word, w.t_ms) for w in words], "THE BEST OF") == (0.4, 1.1)
+
+
+def test_sweep_end_of_the_last_word_and_origin():
+    from walkthru.evidence import sweep_from_words
+
+    words = _timed()
+    assert sweep_from_words(words, "of times") == (0.9, 1.5)  # last word: last_word_s after its start
+    assert sweep_from_words(words, "of times", end_ms=1700) == (0.9, 1.7)  # narration end known
+    assert sweep_from_words(words, "of times", last_word_s=1.0) == (0.9, 2.1)
+    # in a clip that starts 0.4 s into the narration
+    assert sweep_from_words(words, "the best", origin_ms=400) == (0.0, 0.5)
+    # the quote is spoken before the clip starts: no sweep rather than a negative one
+    assert sweep_from_words(words, "It was", origin_ms=400) is None
+
+
+def test_sweep_is_none_unless_narration_says_the_quote():
+    from walkthru.evidence import sweep_from_words
+
+    words = _timed()
+    assert sweep_from_words(words, "the worst of times") is None  # a changed word
+    assert sweep_from_words(words, "nothing like this at all") is None
+    assert sweep_from_words([], "the best") is None
+    assert sweep_from_words(words, "") is None
+    # one dropped "not" barely moves a whole-string score, and still fails
+    said = [("the", 0), ("drug", 100), ("did", 200), ("reduce", 300), ("it", 400)]
+    assert sweep_from_words(said, "the drug did not reduce it") is None
+    # an out-of-order timing (end not after start) is refused
+    assert sweep_from_words([("a", 500), ("b", 500)], "a b", end_ms=500) is None
+
+
+def test_sweep_picks_the_occurrence_the_clip_holds():
+    from walkthru.evidence import sweep_from_words
+
+    # "it was the best" is said twice: at 0 s and at 2 s
+    words = [("it", 0), ("was", 200), ("the", 400), ("best", 600), ("so", 900),
+             ("it", 2000), ("was", 2200), ("the", 2400), ("best", 2600), ("again", 3000)]  # fmt: skip
+    assert sweep_from_words(words, "it was the best") == (0.0, 0.9)  # the first, by default
+    assert sweep_from_words(words, "it was the best", nth=1) == (2.0, 3.0)
+    assert sweep_from_words(words, "it was the best", nth=2) is None
+    # a clip that starts at 1 s only holds the second; origin makes it clip time
+    assert sweep_from_words(words, "it was the best", origin_ms=1000) == (1.0, 2.0)
+    # a clip that ends at 2.8 s: the sweep stops there
+    assert sweep_from_words(words, "it was the best", origin_ms=1000, until_ms=2800) == (1.0, 1.8)
+    # a clip that ends before the second occurrence finishes starting
+    assert sweep_from_words(words, "it was the best", origin_ms=1000, until_ms=1500) is None
+
+
+def test_sweep_accepts_missing_timings_and_json_shapes():
+    from walkthru.evidence import sweep_from_words
+
+    assert sweep_from_words(None, "the best") is None
+    assert sweep_from_words([], "the best") is None
+    as_json = [{"word": "the", "t_ms": 0}, {"word": "best", "t_ms": 300}, {"word": "of", "t_ms": 600}]
+    assert sweep_from_words(as_json, "the best") == (0.0, 0.6)
+    assert sweep_from_words([["the", 0], ["best", 300], ["of", 600]], "the best") == (0.0, 0.6)
+    import typing
+
+    assert typing.get_type_hints(sweep_from_words)  # resolvable, for dispatchers and docs
