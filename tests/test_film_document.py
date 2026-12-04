@@ -643,11 +643,13 @@ def test_mux_warns_or_raises_when_narration_runs_past_the_video(tmp_path):
         output.write_bytes(b"")
         return output
 
-    def run(duration_s, **kw):
+    def run_with(prober, **kw):
         return mux_narration(tmp_path / "v.mp4", doc, tmp_path / "o.mp4", at_s=0.0,
                              in_points={"a": 0.0, "b": 1.0}, assembler=assembler,
-                             runner=lambda argv, **k: None,
-                             prober=lambda v: SimpleNamespace(duration_ms=int(duration_s * 1000)), **kw)  # fmt: skip
+                             runner=lambda argv, **k: None, prober=prober, **kw)  # fmt: skip
+
+    def run(duration_s, **kw):
+        return run_with(lambda v: SimpleNamespace(duration_ms=int(duration_s * 1000)), **kw)
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -656,10 +658,19 @@ def test_mux_warns_or_raises_when_narration_runs_past_the_video(tmp_path):
         run(1.5)  # b's line ends at 2.0 s, after the 1.5 s video
     with pytest.raises(NarrationOverrunError, match="nb"):
         run(1.5, strict=True)
-    # an unreadable video length skips the check
+    # at_s shifts the end: 1.0 s of track from 0.5 s in ends at 1.5 s
+    with pytest.warns(NarrationOverrunWarning) as w:
+        mux_narration(tmp_path / "v.mp4", doc, tmp_path / "o.mp4", at_s=0.5, assembler=assembler,
+                      runner=lambda argv, **k: None,
+                      prober=lambda v: SimpleNamespace(duration_ms=1000))  # fmt: skip
+    assert w[0].filename == __file__  # the warning points at the caller
+    # an unreadable video length is said, and an error under strict
+    from walkthru.adapters.gif import GifRenderError
+
     def broken(v):
-        raise RuntimeError("no ffprobe")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        mux_narration(tmp_path / "v.mp4", doc, tmp_path / "o.mp4", at_s=0.0, assembler=assembler,
-                      runner=lambda argv, **k: None, prober=broken)  # fmt: skip
+        raise GifRenderError("no duration")
+
+    with pytest.warns(NarrationOverrunWarning, match="not checked"):
+        run_with(broken)
+    with pytest.raises(NarrationOverrunError, match="not checked"):
+        run_with(broken, strict=True)

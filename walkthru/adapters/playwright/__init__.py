@@ -34,7 +34,6 @@ from walkthru.adapters.playwright.film import (
     arrival_ring,
     film_document,
     mux_narration,
-    narration_overruns,
 )
 from walkthru.adapters.playwright.gestures import GESTURES, Hand
 from walkthru.adapters.playwright.stills import (
@@ -81,7 +80,6 @@ __all__ = [
     "arrival_ring",
     "film_document",
     "mux_narration",
-    "narration_overruns",
     "NarrationOverrunError",
     "NarrationOverrunWarning",
     "CUE_LAYER_ID",
