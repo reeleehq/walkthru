@@ -64,10 +64,15 @@ class Rect(_Base):
 class Locator(_Base):
     """A single way to find an element. Prefer role/test-id over brittle CSS/XPath."""
 
-    strategy: Literal["role", "testid", "text", "label", "css", "xpath"]
+    strategy: Literal["role", "testid", "text", "label", "css", "xpath", "passage"]
+    #: The selector, or, with ``strategy="passage"``, the quoted text of the passage.
     value: str
     #: Accessible name, used with ``strategy="role"`` to disambiguate.
     name: Optional[str] = None
+    #: With ``strategy="passage"``: which occurrence of the quote (0-based; the first that
+    #: verifies when omitted). A passage is a range of visible text, resolved at run time like
+    #: ``walkthru.evidence`` does: normalised text, range text equality, on-screen and hit tests.
+    nth: Optional[int] = Field(default=None, ge=0)
 
 
 class ScrollAnchor(_Base):
@@ -179,13 +184,20 @@ class _CueBase(_Base):
 
 
 class HighlightCue(_CueBase):
-    """A ring/outline drawn around the target element."""
+    """A ring/outline drawn around the target element, or a highlighter sweep over a passage.
+
+    ``shape="marker"`` draws one bar per line of the target, like a marker pen, instead of a
+    ring: aim it with a ``passage`` locator. Where the page is light the colour is multiplied
+    into it (the ink stays dark); on a dark page it is a translucent amber wash with an
+    underline. ``color`` overrides the default colour of either; ``thickness`` and ``padding``
+    do not apply to a marker.
+    """
 
     type: Literal["highlight"] = "highlight"
     color: Optional[str] = None
     thickness: Optional[int] = None
     padding: Optional[int] = None
-    shape: Optional[Literal["rect", "circle"]] = None
+    shape: Optional[Literal["rect", "circle", "marker"]] = None
 
 
 class SpotlightCue(_CueBase):

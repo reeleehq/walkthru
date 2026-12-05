@@ -553,7 +553,7 @@
     },
     "HighlightCue": {
       "additionalProperties": false,
-      "description": "A ring/outline drawn around the target element.",
+      "description": "A ring/outline drawn around the target element, or a highlighter sweep over a passage.\n\n``shape=\"marker\"`` draws one bar per line of the target, like a marker pen, instead of a\nring: aim it with a ``passage`` locator. Where the page is light the colour is multiplied\ninto it (the ink stays dark); on a dark page it is a translucent amber wash with an\nunderline. ``color`` overrides the default colour of either; ``thickness`` and ``padding``\ndo not apply to a marker.",
       "properties": {
         "id": {
           "title": "Id",
@@ -633,7 +633,8 @@
             {
               "enum": [
                 "rect",
-                "circle"
+                "circle",
+                "marker"
               ],
               "type": "string"
             },
@@ -741,7 +742,8 @@
             "text",
             "label",
             "css",
-            "xpath"
+            "xpath",
+            "passage"
           ],
           "title": "Strategy",
           "type": "string"
@@ -761,6 +763,19 @@
           ],
           "default": null,
           "title": "Name"
+        },
+        "nth": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nth"
         }
       },
       "required": [
