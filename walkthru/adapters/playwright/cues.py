@@ -6,6 +6,7 @@ its own. :class:`DomOverlayCueRenderer` draws them on the page itself, as absolu
 elements in one overlay layer, so a screenshot or a screencast of the page shows them:
 
 - ``highlight``: a ring around the target (``color``, ``thickness``, ``padding``, ``shape``);
+  with ``shape="marker"``, a highlighter sweep over a passage, one bar per line;
 - ``callout``: a numbered badge at the target's top-left corner, the number being the callout's
   order among the callouts shown since the last :meth:`~DomOverlayCueRenderer.clear` (so a guide
   can list the callout texts in the same order); ``callout_text=True`` also draws the text;
@@ -70,6 +71,9 @@ DEFAULT_THICKNESS = 3
 DEFAULT_PADDING = 6
 DEFAULT_SPOTLIGHT_OPACITY = 0.55
 DEFAULT_BADGE_SIZE = 26
+#: The marker's colour on a light background (multiplied into the page) and on a dark one.
+DEFAULT_MARKER_COLOR = "#ffe14d"
+DEFAULT_MARKER_TINT = "rgba(255, 191, 0, 0.38)"
 DEFAULT_HOTSPOT_SIZE = 18
 #: The id of the one element every overlay is drawn in; :meth:`DomOverlayCueRenderer.clear`
 #: removes it.
@@ -81,9 +85,13 @@ _OVERLAY_SCRIPT = r"""
 (p) => {
   const doc = document.documentElement;
   let layer = document.getElementById(p.layer);
-  if (p.kind === 'clear') { if (layer) layer.remove(); return; }
+  const blendId = p.layer + '-blend';
+  let blend = document.getElementById(blendId);
+  if (p.kind === 'clear') { if (layer) layer.remove(); if (blend) blend.remove(); return; }
+  // Markers live in a sibling layer with no stacking context of its own, so `multiply` blends
+  // with the page itself and not with an empty layer.
   if (p.kind === 'hide') {
-    if (layer) layer.querySelectorAll('[data-walkthru-cue-id="' + CSS.escape(p.id) + '"]')
+    for (const l of [layer, blend]) if (l) l.querySelectorAll('[data-walkthru-cue-id="' + CSS.escape(p.id) + '"]')
       .forEach((n) => n.remove());
     return;
   }
@@ -94,6 +102,44 @@ _OVERLAY_SCRIPT = r"""
     Object.assign(layer.style, {position: 'absolute', left: '0px', top: '0px', width: '0px',
       height: '0px', overflow: 'visible', pointerEvents: 'none', zIndex: '2147483647'});
     doc.appendChild(layer);
+  }
+  if (p.kind === 'marker') {
+    if (!blend) {
+      blend = document.createElement('div');
+      blend.id = blendId;
+      blend.setAttribute('aria-hidden', 'true');
+      Object.assign(blend.style, {position: 'absolute', left: '0px', top: '0px', width: '0px',
+        height: '0px', overflow: 'visible', pointerEvents: 'none'});
+      doc.appendChild(blend);
+    }
+    const B = blend.getBoundingClientRect();
+    let style = p.style;
+    if (style === 'auto') {  // from the page's own background: the first opaque one, body then html
+      let lum = 1;
+      for (const el of [document.body, doc]) {
+        const m = getComputedStyle(el).backgroundColor.match(/[\d.]+/g);
+        if (m && (m.length < 4 || Number(m[3]) > 0.5)) {
+          lum = (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255;
+          break;
+        }
+      }
+      style = lum < 0.5 ? 'tint' : 'multiply';
+    }
+    for (const r of p.rects) {
+      const bar = document.createElement('div');
+      bar.dataset.walkthruCue = 'marker';
+      if (p.id) bar.dataset.walkthruCueId = p.id;
+      Object.assign(bar.style, {position: 'absolute', boxSizing: 'border-box', pointerEvents: 'none',
+        left: (r.x - B.left) + 'px', top: (r.y - B.top) + 'px', width: r.width + 'px',
+        height: r.height + 'px', borderRadius: '2px'});
+      if (style === 'multiply') {
+        Object.assign(bar.style, {background: p.color, mixBlendMode: 'multiply'});
+      } else {
+        Object.assign(bar.style, {background: p.tint, borderBottom: '2px solid ' + p.accent});
+      }
+      blend.appendChild(bar);
+    }
+    return;
   }
   // Relative to the layer's own box, not window.scroll: right under a positioned, offset or
   // zoomed <html> too, and the scroll is in it already.
@@ -151,6 +197,7 @@ def cue_overlay_payload(
     color: str = DEFAULT_CUE_COLOR,
     callout_text: bool = False,
     layer: str = CUE_LAYER_ID,
+    rects: Optional[list[Rect]] = None,
 ) -> Optional[dict]:
     """What the overlay script draws for ``cue`` at ``rect``, or ``None`` for nothing.
 
@@ -164,6 +211,16 @@ def cue_overlay_payload(
     ('highlight', 5, 6, '#ff5a1f')
     """
     common = {"layer": layer, "rect": rect.model_dump(), "id": cue.id}
+    if isinstance(cue, HighlightCue) and cue.shape == "marker":
+        return {
+            **common,
+            "kind": "marker",
+            "rects": [r.model_dump() for r in (rects or [rect])],
+            "style": "auto",
+            "color": cue.color or DEFAULT_MARKER_COLOR,
+            "tint": cue.color or DEFAULT_MARKER_TINT,
+            "accent": cue.color or "#ffbf00",
+        }
     if isinstance(cue, HighlightCue):
         return {
             **common,
@@ -249,6 +306,13 @@ class DomOverlayCueRenderer:
         if isinstance(cue, CalloutCue):
             self._callouts += 1
             number = self._callouts
+        rects: Optional[list[Rect]] = None
+        if isinstance(cue, HighlightCue) and cue.shape == "marker" and cue.target is not None and rect is None:
+            # A marker is drawn over each line of its passage, not over their union.
+            locator = self._locator_()
+            line_rects = getattr(locator, "line_rects", None)
+            rects = await line_rects(cue.target) if line_rects else None
+            rect = None if rects is None else rects[0]
         if rect is None and cue.target is not None:
             rect = await self._locator_().bounds(cue.target)
         if rect is None:
@@ -260,6 +324,7 @@ class DomOverlayCueRenderer:
             color=self._color,
             callout_text=self._callout_text,
             layer=self._layer,
+            rects=rects,
         )
         if payload is not None:
             await self._page.evaluate(_OVERLAY_SCRIPT, payload)

@@ -221,6 +221,17 @@ def make_full_demo() -> DemoDocument:
                     padding=4,
                     shape="rect",
                 ),
+                HighlightCue(
+                    id="cue-marker",
+                    anchor=Anchor(step_id="step-2", local_offset_ms=25),
+                    target=Target(
+                        primary=Locator(
+                            strategy="passage", value="persist your changes", nth=0
+                        )
+                    ),
+                    color="#ffe14d",
+                    shape="marker",
+                ),
                 SpotlightCue(
                     id="cue-spotlight",
                     anchor=Anchor(step_id="step-2", local_offset_ms=50),

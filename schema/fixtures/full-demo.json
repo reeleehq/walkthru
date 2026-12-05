@@ -28,18 +28,21 @@
                 "primary": {
                   "strategy": "role",
                   "value": "button",
-                  "name": "Save"
+                  "name": "Save",
+                  "nth": null
                 },
                 "fallbacks": [
                   {
                     "strategy": "testid",
                     "value": "save-btn",
-                    "name": null
+                    "name": null,
+                    "nth": null
                   },
                   {
                     "strategy": "css",
                     "value": "button.save",
-                    "name": null
+                    "name": null,
+                    "nth": null
                   }
                 ],
                 "bbox": {
@@ -52,7 +55,8 @@
                   "locator": {
                     "strategy": "testid",
                     "value": "scroll-pane",
-                    "name": null
+                    "name": null,
+                    "nth": null
                   },
                   "fraction": 0.25
                 }
@@ -124,18 +128,21 @@
           "primary": {
             "strategy": "role",
             "value": "button",
-            "name": "Save"
+            "name": "Save",
+            "nth": null
           },
           "fallbacks": [
             {
               "strategy": "testid",
               "value": "save-btn",
-              "name": null
+              "name": null,
+              "nth": null
             },
             {
               "strategy": "css",
               "value": "button.save",
-              "name": null
+              "name": null,
+              "nth": null
             }
           ],
           "bbox": {
@@ -148,7 +155,8 @@
             "locator": {
               "strategy": "testid",
               "value": "scroll-pane",
-              "name": null
+              "name": null,
+              "nth": null
             },
             "fraction": 0.25
           }
@@ -158,6 +166,30 @@
         "thickness": 2,
         "padding": 4,
         "shape": "rect"
+      },
+      {
+        "id": "cue-marker",
+        "anchor": {
+          "stepId": "step-2",
+          "localOffsetMs": 25
+        },
+        "durationMs": null,
+        "target": {
+          "primary": {
+            "strategy": "passage",
+            "value": "persist your changes",
+            "name": null,
+            "nth": 0
+          },
+          "fallbacks": [],
+          "bbox": null,
+          "scrollAnchor": null
+        },
+        "type": "highlight",
+        "color": "#ffe14d",
+        "thickness": null,
+        "padding": null,
+        "shape": "marker"
       },
       {
         "id": "cue-spotlight",
@@ -170,18 +202,21 @@
           "primary": {
             "strategy": "role",
             "value": "button",
-            "name": "Save"
+            "name": "Save",
+            "nth": null
           },
           "fallbacks": [
             {
               "strategy": "testid",
               "value": "save-btn",
-              "name": null
+              "name": null,
+              "nth": null
             },
             {
               "strategy": "css",
               "value": "button.save",
-              "name": null
+              "name": null,
+              "nth": null
             }
           ],
           "bbox": {
@@ -194,7 +229,8 @@
             "locator": {
               "strategy": "testid",
               "value": "scroll-pane",
-              "name": null
+              "name": null,
+              "nth": null
             },
             "fraction": 0.25
           }
@@ -215,18 +251,21 @@
           "primary": {
             "strategy": "role",
             "value": "button",
-            "name": "Save"
+            "name": "Save",
+            "nth": null
           },
           "fallbacks": [
             {
               "strategy": "testid",
               "value": "save-btn",
-              "name": null
+              "name": null,
+              "nth": null
             },
             {
               "strategy": "css",
               "value": "button.save",
-              "name": null
+              "name": null,
+              "nth": null
             }
           ],
           "bbox": {
@@ -239,7 +278,8 @@
             "locator": {
               "strategy": "testid",
               "value": "scroll-pane",
-              "name": null
+              "name": null,
+              "nth": null
             },
             "fraction": 0.25
           }
@@ -259,18 +299,21 @@
           "primary": {
             "strategy": "role",
             "value": "button",
-            "name": "Save"
+            "name": "Save",
+            "nth": null
           },
           "fallbacks": [
             {
               "strategy": "testid",
               "value": "save-btn",
-              "name": null
+              "name": null,
+              "nth": null
             },
             {
               "strategy": "css",
               "value": "button.save",
-              "name": null
+              "name": null,
+              "nth": null
             }
           ],
           "bbox": {
@@ -283,7 +326,8 @@
             "locator": {
               "strategy": "testid",
               "value": "scroll-pane",
-              "name": null
+              "name": null,
+              "nth": null
             },
             "fraction": 0.25
           }
@@ -304,18 +348,21 @@
           "primary": {
             "strategy": "role",
             "value": "button",
-            "name": "Save"
+            "name": "Save",
+            "nth": null
           },
           "fallbacks": [
             {
               "strategy": "testid",
               "value": "save-btn",
-              "name": null
+              "name": null,
+              "nth": null
             },
             {
               "strategy": "css",
               "value": "button.save",
-              "name": null
+              "name": null,
+              "nth": null
             }
           ],
           "bbox": {
@@ -328,7 +375,8 @@
             "locator": {
               "strategy": "testid",
               "value": "scroll-pane",
-              "name": null
+              "name": null,
+              "nth": null
             },
             "fraction": 0.25
           }
@@ -338,7 +386,8 @@
           "primary": {
             "strategy": "testid",
             "value": "editor",
-            "name": null
+            "name": null,
+            "nth": null
           },
           "fallbacks": [],
           "bbox": null,
