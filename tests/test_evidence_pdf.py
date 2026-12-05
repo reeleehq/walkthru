@@ -77,6 +77,10 @@ def test_born_digital_quote_across_a_hyphenated_line_break(tmp_path):
         assert 0 <= x0 < x1 <= W and 0 <= y0 < y1 <= H
     assert _ink_fraction(cap) > 0.05
     assert Capture.load(cap.png) == cap
+    # Per-word boxes, with offsets into `matched`; the hyphenated word is two fragments.
+    assert [cap.matched[w.start : w.end] for w in cap.words] == ["recog-", "nition", "rate", "rose", "sharply"]
+    for w in cap.words:
+        assert any(r[0] - 1 <= w.box[0] and w.box[2] <= r[2] + 1 and r[1] - 1 <= w.box[1] and w.box[3] <= r[3] + 1 for r in cap.rects)
 
 
 def test_absent_quote_and_no_quote(tmp_path):
@@ -135,6 +139,8 @@ def test_scanned_page_never_uses_the_text_layer_boxes(tmp_path):
     assert seen == [cap.png], "OCR reads the rendered window, whose pixels the boxes refer to"
     assert cap.found and cap.verified_by == "ocr"
     assert cap.rects == ((l1[0], l1[1] - up, l1[0] + 360, l1[3] - up),)
+    assert [cap.matched[w.start : w.end] for w in cap.words] == ["recognition", "rate", "rose", "sharply"]
+    assert [w.box for w in cap.words][1] == (l1[0] + 160, l1[1] - up, l1[0] + 210, l1[3] - up)
 
 
 def test_scanned_page_ocr_that_drops_a_word_is_rejected(tmp_path):
@@ -273,6 +279,8 @@ def test_ocr_search_finds_a_quote_missing_from_the_text_layer(tmp_path):
     assert cap.details["found_by"] == "ocr-search" and cap.matched == QUOTE
     W, H = cap.size
     assert all(0 <= x0 < x1 <= W and 0 <= y0 < y1 <= H for x0, y0, x1, y1 in cap.rects)
+    assert [cap.matched[w.start : w.end] for w in cap.words] == QUOTE.split()
+    assert cap.words[0].box[0] == cap.rects[0][0] and cap.words[-1].box[2] == cap.rects[0][2], "the words span the bar"
     assert len(calls) == 1 and len(cache) == 1
 
     again = capture_passage(pdf, QUOTE, out=tmp_path / "c", ocr=fake_ocr, ocr_search=True, ocr_cache=cache)

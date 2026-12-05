@@ -24,6 +24,7 @@ when a function needs them, so importing ``walkthru`` stays dependency-free. Ins
 from walkthru.evidence.capture import (
     Capture,
     EvidenceDependencyError,
+    WordBox,
     capture_passage,
     is_pdf_source,
     sniff_pdf_url,
@@ -62,6 +63,7 @@ from walkthru.evidence.text import (
 
 __all__ = [
     "Capture",
+    "WordBox",
     "EvidenceDependencyError",
     "capture_passage",
     "capture_html",

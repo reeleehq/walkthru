@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Callable, MutableMapping, Optional, Sequence, Union
 from urllib.parse import urlparse
 
-from walkthru.evidence.capture import Capture, missing_extra
+from walkthru.evidence.capture import Capture, WordBox, missing_extra, word_boxes
 from walkthru.evidence.text import (
     Box,
     find_word_run,
@@ -176,8 +176,8 @@ def _ocr_rebox(
     *,
     ocr: OcrWords,
     min_ratio: float,
-) -> tuple[Optional[list[Box]], dict]:
-    """Boxes of ``quote`` read by OCR from ``png``, near the text layer's (image-pixel) ``near``.
+):
+    """Boxes and words of ``quote`` read by OCR from ``png``, near the text layer's (image-pixel) ``near``.
 
     Only OCR words within a few line heights of where the text layer put the passage are
     considered, so the occurrence chosen by the text layer (``nth``) is the one boxed. Accepted
@@ -189,13 +189,13 @@ def _ocr_rebox(
     words = [(w, b) for w, b in ocr(png) if top <= (b[1] + b[3]) / 2 <= bottom]
     run = fuzzy_word_run([w for w, _ in words], quote)
     if run is None:
-        return None, {"ocr_score": 0.0}
+        return None, [], {"ocr_score": 0.0}
     i, j, score = run
     text = " ".join(w for w, _ in words[i : j + 1])
     details = {"ocr_score": round(score, 1), "ocr_text": text}
     if score < min_ratio or not tokens_agree(text, quote):
-        return None, details
-    return merge_line_boxes(b for _, b in words[i : j + 1]), details
+        return None, [], details
+    return merge_line_boxes(b for _, b in words[i : j + 1]), words[i : j + 1], details
 
 
 def _line_ends(words: Sequence[tuple]) -> list[bool]:
@@ -215,7 +215,7 @@ def _ocr_search(
     min_ratio: float,
     max_pages: int,
     cache: Optional[MutableMapping],
-) -> tuple[Optional[tuple[int, list[Box]]], dict]:
+) -> tuple[Optional[tuple[int, list[Box], list[tuple[str, Box]]]], dict]:
     """Find ``quote`` by OCR on scanned ``pages`` whose text layer does not hold it.
 
     Only scans (image coverage >= ``scan_coverage``, or invisible text) are read, at most
@@ -258,7 +258,8 @@ def _ocr_search(
                 continue
             boxes = merge_line_boxes(b for _, b in words[i : j + 1])
             details.update(ocr_score=round(score, 1), ocr_text=text)
-            return (pno, [tuple(c / zoom for c in b) for b in boxes]), details
+            hit = [(w, tuple(c / zoom for c in b)) for w, b in words[i : j + 1]]
+            return (pno, [tuple(c / zoom for c in b) for b in boxes], hit), details
     return None, details
 
 
@@ -360,6 +361,11 @@ def capture_pdf(
         line_boxes = [(r.x0, r.y0, r.x1, r.y1) for r in lines.values()]
         if ocr_hit is not None:
             line_boxes = ocr_hit[1]
+        word_pairs: list[tuple[str, Box]] = [
+            (w[4], tuple(fitz.Rect(w[:4]) * rot)) for w in hit_words  # type: ignore[misc]
+        ]
+        if ocr_hit is not None:
+            word_pairs = list(ocr_hit[2])
         win = _window(
             pg.rect, line_boxes, aspect=aspect, min_height_frac=min_height_frac
         )
@@ -370,12 +376,14 @@ def capture_pdf(
             return ((b[0] - x0) * zoom, (b[1] - y0) * zoom, (b[2] - x0) * zoom, (b[3] - y0) * zoom)  # fmt: skip
 
         rects: tuple[Box, ...] = ()
+        words_out: tuple[WordBox, ...] = ()
         details: dict[str, Any] = {}
         verified_by, reason = None, ("not-in-text" if wanted else "no-quote")
         matched = " ".join(w[4] for w in hit_words) if run else None
         details.update(search_details)
         if ocr_hit is not None:
             rects = tuple(to_image(b) for b in line_boxes)
+            words_out = word_boxes((t, to_image(b)) for t, b in word_pairs)
             verified_by, reason = "ocr", None
             matched = search_details.get("ocr_text")
             details.update(
@@ -394,40 +402,44 @@ def capture_pdf(
                 details["text_layer_rects"] = [list(map(float, r)) for r in candidate]
             if not scanned:
                 rects, verified_by, reason = candidate, "pdf-text", None
+                words_out = word_boxes((t, to_image(b)) for t, b in word_pairs)
             elif ocr is None:
                 reason = "scanned-needs-ocr"
             else:
                 try:
-                    boxes, ocr_details = _ocr_rebox(
+                    boxes, ocr_words, ocr_details = _ocr_rebox(
                         png, quote, candidate, ocr=ocr, min_ratio=ocr_min_ratio
                     )
                     reason = "ocr-mismatch"
                 except ImportError as e:  # the ocr extra is not installed
                     warnings.warn(f"{e}: showing the scanned page without a highlight.")
-                    boxes, ocr_details, reason = None, {}, "scanned-needs-ocr"
+                    boxes, ocr_words, ocr_details, reason = None, [], {}, "scanned-needs-ocr"
                 except Exception as e:  # e.g. the OCR engine's binary is missing
                     warnings.warn(
                         f"OCR failed ({e}): showing the page without a highlight."
                     )
-                    boxes, ocr_details, reason = (
+                    boxes, ocr_words, ocr_details, reason = (
                         None,
+                        [],
                         {"ocr_error": str(e)},
                         "ocr-failed",
                     )
                 details.update(ocr_details)
                 if boxes:
                     rects, verified_by, reason = tuple(boxes), "ocr", None
+                    words_out = word_boxes(ocr_words)
                     matched = ocr_details.get("ocr_text", matched)
         W, H = size
         if rects and not all(
             r[0] >= -1 and r[1] >= -1 and r[2] <= W + 1 and r[3] <= H + 1 for r in rects
         ):
-            rects, verified_by, reason = (), None, "off-screen"
+            rects, words_out, verified_by, reason = (), (), None, "off-screen"
 
     capture = Capture(
         png=png,
         size=size,
         rects=rects,
+        words=words_out,
         found=bool(rects),
         matched=matched,
         verified_by=verified_by,

@@ -69,6 +69,21 @@ def test_curly_quotes_dashes_and_ligatures_fold(page, tmp_path):
     assert lig.found and lig.matched == "The ﬁnal word"
 
 
+def test_every_word_has_a_box_and_offsets_into_matched(page, tmp_path):
+    cap = _capture(page, "article.html", "found that most defects arise early in design", tmp_path)
+    spelled = [cap.matched[w.start : w.end] for w in cap.words]
+    assert spelled == "found that most defects arise early in design".split()
+    for w in cap.words:  # each word's box sits inside the bar of its line
+        assert any(r[0] - 1 <= w.box[0] and w.box[2] <= r[2] + 1 and r[1] - 1 <= w.box[1] and w.box[3] <= r[3] + 1 for r in cap.rects)
+    assert [w.box[0] for w in cap.words if abs(w.box[1] - cap.words[0].box[1]) < 3] == sorted(w.box[0] for w in cap.words if abs(w.box[1] - cap.words[0].box[1]) < 3)
+    assert Capture.load(cap.sidecar).words == cap.words
+
+
+def test_an_unverified_capture_has_no_words(page, tmp_path):
+    cap = _capture(page, "article.html", "a sentence the article never says", tmp_path)
+    assert not cap.found and cap.words == ()
+
+
 def test_an_occurrence_that_fails_verification_is_skipped_for_the_next(page, tmp_path):
     quote = "An echo of the phrase only ever reached this"
     cap = _capture(page, "article.html", quote, tmp_path)

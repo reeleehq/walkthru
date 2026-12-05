@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, Callable, ContextManager, Iterator, Optional, Sequence, Union
 from urllib.parse import urlparse
 
-from walkthru.evidence.capture import Capture, missing_extra
+from walkthru.evidence.capture import Capture, WordBox, missing_extra
 from walkthru.evidence.text import DROP, FOLDS, merge_line_boxes, normalize_text
 
 __all__ = [
@@ -194,6 +194,8 @@ PASSAGE_VERIFY_JS = r"""
     while ((n = w.nextNode())) if (r.intersectsNode(n)) texts.push(n);
   }
   const boxes = [];
+  const words = [];  // one entry per word fragment: offsets into r.toString(), and its box
+  let base = 0;      // where this text node's part of the range starts in r.toString()
   let invisible = 0;
   for (const n of texts) {
     const s0 = n === r.startContainer ? r.startOffset : 0;
@@ -215,11 +217,21 @@ PASSAGE_VERIFY_JS = r"""
       }
       boxes.push({box: [b.left, b.top, b.right, b.bottom], onscreen, hit});
     }
-    const hasInk = /\S/.test(n.nodeValue.slice(s0, s1));
+    const part = n.nodeValue.slice(s0, s1);
+    for (const m of part.matchAll(/\S+/g)) {
+      const wr = document.createRange();
+      wr.setStart(n, s0 + m.index); wr.setEnd(n, s0 + m.index + m[0].length);
+      for (const b of wr.getClientRects()) {
+        if (b.width > 1 && b.height > 1)
+          words.push({start: base + m.index, end: base + m.index + m[0].length, box: [b.left, b.top, b.right, b.bottom]});
+      }
+    }
+    base += part.length;
+    const hasInk = /\S/.test(part);
     const clear = cs && (cs.color === 'transparent' || /rgba\([^)]*,\s*0(\.0+)?\)$/.test(cs.color));
     if (hasInk && (drawn === 0 || clear)) invisible++;
   }
-  return {matched: r.toString(), boxes, invisible, dpr: devicePixelRatio};
+  return {matched: r.toString(), boxes, words, invisible, dpr: devicePixelRatio};
 }
 """
 
@@ -421,6 +433,14 @@ def capture_html(
         if found
         else ()
     )
+    words = (
+        tuple(
+            WordBox(w["start"], w["end"], tuple(v * scale for v in w["box"]))
+            for w in result.get("words", ())
+        )
+        if found
+        else ()
+    )
     if "boxes" in result:
         details["occluded"] = sum(
             1 for b in result["boxes"] if b["onscreen"] and not b["hit"]
@@ -430,6 +450,7 @@ def capture_html(
         png=png,
         size=_png_size(png),
         rects=rects,
+        words=words,
         found=found,
         matched=result.get("matched"),
         verified_by="dom" if found else None,
@@ -468,7 +489,7 @@ _KEY = {"key": "passage"}
 def judge_passage(state: Optional[dict], quote: str, *, nth: int = 0) -> dict[str, Any]:
     """Decide from a :data:`PASSAGE_VERIFY_JS` result whether the passage is verified.
 
-    Returns ``{"found": bool, "reason": ..., "matched", "boxes", "dpr", "nth"}``. In order: the
+    Returns ``{"found": bool, "reason": ..., "matched", "boxes", "words", "dpr", "nth"}``. In order: the
     range's text must spell the quote (spacing aside: block boundaries are spaces to the locator
     but not to ``Range.toString()``); no text in the range may be invisible; every box must be on
     screen; every box must pass the caret hit test.
@@ -479,6 +500,7 @@ def judge_passage(state: Optional[dict], quote: str, *, nth: int = 0) -> dict[st
     base = {
         "matched": state["matched"],
         "boxes": boxes,
+        "words": state.get("words") or [],
         "dpr": state["dpr"],
         "nth": nth,
     }
