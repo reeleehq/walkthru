@@ -15,11 +15,13 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Optional, Union
+from typing import Any, Callable, Iterable, Optional, Sequence, Union
 from urllib.parse import urlparse
 
 __all__ = [
     "Capture",
+    "WordBox",
+    "word_boxes",
     "EvidenceDependencyError",
     "capture_passage",
     "is_pdf_source",
@@ -43,6 +45,38 @@ def missing_extra(package: str, extra: str, *, purpose: str) -> EvidenceDependen
 
 
 @dataclass(frozen=True)
+class WordBox:
+    """One word of a captured passage: where it is in ``Capture.matched`` and on the image.
+
+    ``matched[start:end]`` is the word's text; ``box`` is ``(x0, y0, x1, y1)`` in ``png`` pixels.
+    A word that wraps onto a second line appears once per line fragment, with the same offsets.
+    """
+
+    start: int
+    end: int
+    box: tuple[float, float, float, float]
+
+
+def word_boxes(
+    pairs: Iterable[tuple[str, Sequence[float]]],
+) -> tuple[WordBox, ...]:
+    """:class:`WordBox` es for ``(word, box)`` pairs whose words are joined by single spaces.
+
+    The offsets are into ``" ".join(words)``, which is how the PDF and OCR routes build
+    ``Capture.matched``.
+
+    >>> [(w.start, w.end) for w in word_boxes([("a", (0, 0, 1, 1)), ("bc", (2, 0, 4, 1))])]
+    [(0, 1), (2, 4)]
+    """
+    out: list[WordBox] = []
+    pos = 0
+    for text, box in pairs:
+        out.append(WordBox(pos, pos + len(text), tuple(float(v) for v in box)))  # type: ignore[arg-type]
+        pos += len(text) + 1
+    return tuple(out)
+
+
+@dataclass(frozen=True)
 class Capture:
     """A captured source image and the verified boxes of a quoted passage on it.
 
@@ -51,6 +85,11 @@ class Capture:
         size: ``(width, height)`` of ``png`` in pixels.
         rects: One box per line of the passage, ``(x0, y0, x1, y1)`` in ``png`` pixels, in
             reading order. **Empty unless** ``found``.
+        words: One :class:`WordBox` per word of the passage (per line fragment of a word that
+            wraps), in reading order, with offsets into ``matched``. **Empty unless** ``found``;
+            also empty when a route could not tell the words apart. Where ``rects`` has a bar per
+            line, this says which characters are under which part of it, so a highlighter can
+            sweep along the words (for instance in time with a narration).
         found: The passage was located *and* verified.
         matched: The text the located boxes actually hold (``None`` when nothing was located).
         verified_by: Which check vouched for ``rects``: ``"dom"`` (browser range text plus a hit
@@ -70,6 +109,7 @@ class Capture:
     png: Path
     size: tuple[int, int]
     rects: tuple[tuple[float, float, float, float], ...] = ()
+    words: tuple[WordBox, ...] = ()
     found: bool = False
     matched: Optional[str] = None
     verified_by: Optional[str] = None
@@ -83,6 +123,8 @@ class Capture:
     def __post_init__(self) -> None:
         if self.rects and not self.found:
             raise ValueError("an unverified Capture must not carry rects")
+        if self.words and not self.found:
+            raise ValueError("an unverified Capture must not carry words")
         if self.found and not self.verified_by:
             raise ValueError("a found Capture must say what verified it")
 
@@ -97,6 +139,7 @@ class Capture:
         d["png"] = str(self.png)
         d["size"] = list(self.size)
         d["rects"] = [list(r) for r in self.rects]
+        d["words"] = [{"start": w.start, "end": w.end, "box": list(w.box)} for w in self.words]
         return d
 
     def save(self) -> Path:
@@ -113,6 +156,9 @@ class Capture:
         d["png"] = Path(d["png"])
         d["size"] = tuple(d["size"])
         d["rects"] = tuple(tuple(r) for r in d.get("rects") or ())
+        d["words"] = tuple(
+            WordBox(w["start"], w["end"], tuple(w["box"])) for w in d.get("words") or ()
+        )
         return cls(**d)
 
     @classmethod
