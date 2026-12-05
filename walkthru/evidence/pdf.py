@@ -362,7 +362,8 @@ def capture_pdf(
         if ocr_hit is not None:
             line_boxes = ocr_hit[1]
         word_pairs: list[tuple[str, Box]] = [
-            (w[4], tuple(fitz.Rect(w[:4]) * rot)) for w in hit_words  # type: ignore[misc]
+            (w[4], tuple(fitz.Rect(w[:4]) * rot))
+            for w in hit_words  # type: ignore[misc]
         ]
         if ocr_hit is not None:
             word_pairs = list(ocr_hit[2])
@@ -413,7 +414,12 @@ def capture_pdf(
                     reason = "ocr-mismatch"
                 except ImportError as e:  # the ocr extra is not installed
                     warnings.warn(f"{e}: showing the scanned page without a highlight.")
-                    boxes, ocr_words, ocr_details, reason = None, [], {}, "scanned-needs-ocr"
+                    boxes, ocr_words, ocr_details, reason = (
+                        None,
+                        [],
+                        {},
+                        "scanned-needs-ocr",
+                    )
                 except Exception as e:  # e.g. the OCR engine's binary is missing
                     warnings.warn(
                         f"OCR failed ({e}): showing the page without a highlight."

@@ -139,7 +139,9 @@ class Capture:
         d["png"] = str(self.png)
         d["size"] = list(self.size)
         d["rects"] = [list(r) for r in self.rects]
-        d["words"] = [{"start": w.start, "end": w.end, "box": list(w.box)} for w in self.words]
+        d["words"] = [
+            {"start": w.start, "end": w.end, "box": list(w.box)} for w in self.words
+        ]
         return d
 
     def save(self) -> Path:
