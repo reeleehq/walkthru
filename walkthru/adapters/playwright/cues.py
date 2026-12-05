@@ -307,7 +307,12 @@ class DomOverlayCueRenderer:
             self._callouts += 1
             number = self._callouts
         rects: Optional[list[Rect]] = None
-        if isinstance(cue, HighlightCue) and cue.shape == "marker" and cue.target is not None and rect is None:
+        if (
+            isinstance(cue, HighlightCue)
+            and cue.shape == "marker"
+            and cue.target is not None
+            and rect is None
+        ):
             # A marker is drawn over each line of its passage, not over their union.
             locator = self._locator_()
             line_rects = getattr(locator, "line_rects", None)

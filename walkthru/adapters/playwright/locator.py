@@ -137,11 +137,7 @@ class PlaywrightElementLocator:
         )
         from walkthru.evidence.text import merge_line_boxes
 
-        tries = (
-            [loc.nth]
-            if loc.nth is not None
-            else range(MAX_PASSAGE_OCCURRENCES)
-        )
+        tries = [loc.nth] if loc.nth is not None else range(MAX_PASSAGE_OCCURRENCES)
         for k in tries:
             args = locate_args(loc.value, nth=k, key=_PASSAGE_KEY, scroll=False)
             if not (await self._page.evaluate(PASSAGE_LOCATE_JS, args)).get("found"):
