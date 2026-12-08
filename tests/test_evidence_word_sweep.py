@@ -88,3 +88,49 @@ def test_the_frames_are_marked_by_the_pen(tmp_path):
             last = pen(i / 2)
             expected.append(last)
     assert seen == pytest.approx(expected) and seen[-1] == 1.0
+
+
+def _pen(words, quote, spoken, rects):
+    """A pen over ``words`` = ``[(text, box), ...]``, asked for as ``quote``."""
+    matched = " ".join(w for w, _ in words)
+    cap = _capture(quote=quote, matched=matched, words=word_boxes(words), rects=rects)
+    return progress_from_words(cap, spoken)
+
+
+def test_hyphenation_punctuation_and_split_words_do_not_shift_the_pen():
+    line = ((0, 0, 100, 10), (0, 20, 100, 30))
+    hyphenated = [("recog-", (50, 0, 100, 10)), ("nition", (0, 20, 100, 30))]
+    spoken = [("recognition", 0), ("done", 1000)]
+    pen = _pen(hyphenated, "recognition", spoken, line)
+    assert pen is not None and pen(0.85) == 1.0
+    dash = [
+        ("send", (0, 0, 20, 10)),
+        ("e-mail", (30, 0, 60, 10)),
+        ("—", (65, 0, 70, 10)),
+        ("now", (80, 0, 100, 10)),
+    ]
+    spoken = [("send", 0), ("e", 1000), ("mail", 2000), ("now", 3000)]
+    pen = _pen(dash, "send e mail now", spoken, ((0, 0, 100, 10),))
+    assert pen(2.85) == pytest.approx(0.6), "'mail' ends where 'e-mail' does"
+    assert pen(3.0) == pytest.approx(0.8), "'now' starts on its own box"
+
+
+def test_overlapping_boxes_never_pull_the_pen_back():
+    words = [("one", (0, 0, 48, 10)), ("two", (42, 0, 100, 10))]
+    pen = _pen(words, "one two", [("one", 0), ("two", 1000)], ((0, 0, 100, 10),))
+    samples = [pen(i / 50) for i in range(120)]
+    assert samples == sorted(samples) and samples[-1] == 1.0
+
+
+def test_a_word_wrapped_over_two_lines_is_one_spoken_word():
+    wrapped = word_boxes([("longword", (60, 0, 100, 10))])[0]
+    second = type(wrapped)(wrapped.start, wrapped.end, (0.0, 20.0, 40.0, 30.0))
+    cap = _capture(
+        quote="longword",
+        matched="longword",
+        words=(wrapped, second),
+        rects=((60, 0, 100, 10), (0, 20, 40, 30)),
+    )
+    pen = progress_from_words(cap, [("longword", 0), ("so", 1000)])
+    assert pen(0.425) == pytest.approx(0.5) and pen(0.85) == 1.0
+    assert pen.span == (0.0, pytest.approx(0.85))

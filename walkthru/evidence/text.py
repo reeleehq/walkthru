@@ -363,6 +363,15 @@ def _word_pair(word: Any) -> tuple[str, int]:
     return str(word.word), int(word.t_ms)
 
 
+def letters(text: str) -> str:
+    """``text`` as it is said: no case, spacing or punctuation.
+
+    >>> letters("E-mail — now!")
+    'emailnow'
+    """
+    return "".join(_tokens(text))
+
+
 def _tokens(text: str) -> list[str]:
     return [t for t in (_PUNCT.sub("", w) for w in normalize_text(text).split()) if t]
 
