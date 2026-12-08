@@ -11,7 +11,8 @@ Two calls::
 quote and returns a :class:`Capture` whose boxes are **verified** to hold the quote; scanned PDF
 pages are re-boxed from OCR (``ocracy``). :func:`render_highlight_clip` eases the camera toward
 the passage while a highlighter sweeps across it between ``sweep[0]`` and ``sweep[1]`` seconds;
-:func:`sweep_from_words` finds those seconds from the narration's word timings.
+:func:`sweep_from_words` finds those seconds from the narration's word timings, and
+:func:`progress_from_words` makes the pen follow the voice word by word (``progress=``).
 
 The rule this module is built around: **highlight only what verification passed.** A capture with
 ``found=False`` has no boxes; show that page without a highlight, and say so.
@@ -31,6 +32,7 @@ from walkthru.evidence.capture import (
 )
 from walkthru.evidence.clip import (
     iter_highlight_frames,
+    progress_from_words,
     render_highlight_clip,
     smoothstep,
     target_window,
@@ -78,6 +80,7 @@ __all__ = [
     "tokens_agree",
     "render_highlight_clip",
     "iter_highlight_frames",
+    "progress_from_words",
     "apply_marker",
     "ocracy_words",
     "page_image_coverage",

@@ -34,6 +34,7 @@ __all__ = [
     "find_word_run",
     "fuzzy_word_run",
     "sweep_from_words",
+    "spoken_run",
     "DFLT_LAST_WORD_S",
     "DFLT_SWEEP_MIN_SCORE",
     "tokens_agree",
@@ -282,6 +283,42 @@ def sweep_from_words(
     >>> sweep_from_words(words, "the worst of times") is None
     True
     """
+    found = spoken_run(
+        words,
+        quote,
+        origin_ms=origin_ms,
+        until_ms=until_ms,
+        end_ms=end_ms,
+        nth=nth,
+        last_word_s=last_word_s,
+        min_score=min_score,
+        slack=slack,
+    )
+    if found is None:
+        return None
+    run_words, stop_ms = found
+    return (run_words[0][1] - origin_ms) / 1000, (stop_ms - origin_ms) / 1000
+
+
+def spoken_run(
+    words: Optional[Sequence[Any]],
+    quote: str,
+    *,
+    origin_ms: int = 0,
+    until_ms: Optional[int] = None,
+    end_ms: Optional[int] = None,
+    nth: int = 0,
+    last_word_s: float = DFLT_LAST_WORD_S,
+    min_score: float = DFLT_SWEEP_MIN_SCORE,
+    slack: int = 2,
+) -> Optional[tuple[list[tuple[str, int]], int]]:
+    """Where narration speaks ``quote``: ``([(word, t_ms), ...], stop_ms)``, the words
+    that say it and when the last one ends, or ``None``. The arguments are
+    :func:`sweep_from_words`'s, which is this as a ``(start, end)`` in seconds.
+
+    >>> spoken_run([("a", 0), ("b", 100), ("c", 200)], "b")
+    ([('b', 100)], 200)
+    """
     pairs = [_word_pair(w) for w in words or ()]
     pairs = [
         (i, w, t)
@@ -314,7 +351,7 @@ def sweep_from_words(
         stop_ms = min(stop_ms, until_ms)
     if stop_ms <= start_ms:
         return None
-    return (start_ms - origin_ms) / 1000, (stop_ms - origin_ms) / 1000
+    return [(w, t) for _, w, t in pairs[first : last + 1]], stop_ms
 
 
 def _word_pair(word: Any) -> tuple[str, int]:
