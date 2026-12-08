@@ -24,6 +24,7 @@ from typing import Any, Callable, Iterable, Iterator, Optional, Sequence, Union
 
 from walkthru.evidence.capture import Capture
 from walkthru.evidence.marker import _pil, apply_marker
+from walkthru.evidence.text import letters, spoken_run
 
 __all__ = [
     "iter_highlight_frames",
@@ -94,6 +95,108 @@ def _fit_aspect(img: Any, rects: Sequence[Sequence[float]], aspect: float):
     return canvas, [(r[0] + ox, r[1] + oy, r[2] + ox, r[3] + oy) for r in rects]
 
 
+#: The part of the time to the next word that a word is being said in (the rest is the
+#: gap between words: word timings give only where each starts).
+_VOICED = 0.85
+
+
+def _width_before(
+    box: Sequence[float], rects: Sequence[Sequence[float]], x: float
+) -> float:
+    """How far along the lines (total width, in reading order) the point ``x`` of the
+    word ``box`` is: the whole of the lines above its own, plus its place on it."""
+    middle = (box[1] + box[3]) / 2
+    line = min(
+        range(len(rects)),
+        key=lambda i: abs((rects[i][1] + rects[i][3]) / 2 - middle),
+    )
+    x0, x1 = rects[line][0], rects[line][2]
+    return sum(r[2] - r[0] for r in rects[:line]) + min(max(x, x0), x1) - x0
+
+
+def progress_from_words(
+    capture: Union[Capture, str, Path],
+    words: Optional[Sequence[Any]],
+    *,
+    quote: Optional[str] = None,
+    origin_ms: int = 0,
+    **run_options: Any,
+) -> Optional[Callable[[float], float]]:
+    """A pen that follows the voice: ``seconds -> progress`` for ``progress=`` of the
+    frames, marking each word of the passage while the narration speaks it, and waiting
+    through the pauses.
+
+    ``words`` are the narration's word timings and ``run_options`` are
+    :func:`~walkthru.evidence.text.sweep_from_words`'s; ``quote`` is what to look for
+    (default: the quote the capture was asked for, which is
+    how a word hyphenated over a line is said). ``None`` when this cannot follow the voice
+    (no timings or word boxes, the narration does not say it, or its letters differ, as
+    "12%" read "twelve percent"): keep the even sweep.
+    """
+    cap = _as_capture(capture)
+    if not (cap.found and cap.words and cap.rects):
+        return None
+    run = spoken_run(words, quote or cap.quote or cap.matched, origin_ms=origin_ms, **run_options)
+    if run is None:
+        return None
+    spoken, stop_ms = run
+    total = sum(r[2] - r[0] for r in cap.rects)
+    # Aligned letter by letter, not word by word: a word hyphenated over a line, a dash
+    # or "e-mail" heard as two words must not shift the pen. Each captured word covers a
+    # stretch of letters and a stretch of the lines (two boxes when it wraps).
+    boxes: dict[tuple[int, int], list] = {}
+    for w in cap.words:
+        boxes.setdefault((w.start, w.end), []).append(w.box)
+    seen, stretches = "", []
+    for (a, b), fragments in sorted(boxes.items()):
+        said = letters(cap.matched[a:b])
+        if said:
+            first, last = fragments[0], fragments[-1]
+            x0 = _width_before(first, cap.rects, first[0])
+            x1 = _width_before(last, cap.rects, last[2])
+            stretches.append((len(seen), len(seen) + len(said), x0, x1))
+            seen += said
+    heard = [letters(word) for word, _ in spoken]
+    if total <= 0 or not seen or "".join(heard) != seen:
+        return None
+
+    def along(n: int, *, ending: bool) -> float:
+        """Where letter boundary ``n`` is on the lines; at a boundary between two
+        captured words, the end of one or the start of the next."""
+        for a, b, x0, x1 in stretches:
+            if (a < n <= b) if ending else (a <= n < b):
+                return x0 + (x1 - x0) * (n - a) / (b - a)
+        return stretches[-1][3]
+
+    times = [(t - origin_ms) / 1000 for _, t in spoken] + [(stop_ms - origin_ms) / 1000]
+    knots: list[tuple[float, float]] = []
+    n = 0
+    for i, word in enumerate(heard):
+        if not word:
+            continue
+        # up to the next word's start the pen rests at this word's end
+        done = times[i] + (times[i + 1] - times[i]) * _VOICED
+        for t, x in (
+            (times[i], along(n, ending=False)),
+            (done, along(n + len(word), ending=True)),
+        ):
+            # never back: OCR boxes can overlap
+            knots.append((t, max(x / total, knots[-1][1] if knots else 0.0)))
+        n += len(word)
+    knots[-1] = (knots[-1][0], 1.0)
+
+    def progress(t: float) -> float:
+        if t <= knots[0][0]:
+            return 0.0
+        for (t0, p0), (t1, p1) in zip(knots, knots[1:]):
+            if t <= t1:
+                return p0 + (p1 - p0) * ((t - t0) / (t1 - t0) if t1 > t0 else 1.0)
+        return 1.0
+
+    progress.span = (knots[0][0], knots[-1][0])  # when the pen is down: times the camera
+    return progress
+
+
 def iter_highlight_frames(
     capture: Union[Capture, str, Path],
     *,
@@ -105,6 +208,7 @@ def iter_highlight_frames(
     min_window_frac: float = 0.55,
     unverified_zoom: float = 1.08,
     marker: Callable[..., Any] = apply_marker,
+    progress: Optional[Callable[[float], float]] = None,
 ) -> Iterator[Any]:
     """Yield the clip's frames as RGB PIL images of ``size``.
 
@@ -120,10 +224,18 @@ def iter_highlight_frames(
         min_window_frac: The final window is at least this fraction of the image width.
         unverified_zoom: Push-in factor for a capture without a verified passage.
         marker: ``(image, rects, progress) -> image`` — the highlight drawn (seam).
+        progress: ``seconds -> how much of the passage is marked (0..1)``, for a pen that
+            does not move at one speed (:func:`progress_from_words`). Default: evenly
+            over ``sweep``, which still times the camera (default then: when the pen of
+            :func:`progress_from_words` is down).
     """
     if duration <= 0:
         raise ValueError(f"duration must be positive, got {duration}")
     start, end = sweep if sweep is not None else (0.25 * duration, 0.65 * duration)
+    if sweep is None and hasattr(progress, "span"):
+        first, last = (min(max(t, 0.0), duration) for t in progress.span)
+        if first < last:
+            start, end = first, last
     if not 0 <= start < end <= duration:
         raise ValueError(
             f"sweep must satisfy 0 <= start < end <= duration, got {(start, end)}"
@@ -152,9 +264,10 @@ def iter_highlight_frames(
         t = i / fps
         e = smoothstep(t / move) if move > 0 else 1.0
         left, top, w, h = (a + (b - a) * e for a, b in zip(full, target))
-        progress = min(1.0, max(0.0, (t - start) / (end - start))) if rects else 0.0
-        if progress != marked_at:
-            marked, marked_at = marker(img, rects, progress), progress
+        done = progress(t) if progress is not None else (t - start) / (end - start)
+        done = min(1.0, max(0.0, done)) if rects else 0.0
+        if done != marked_at:
+            marked, marked_at = marker(img, rects, done), done
         yield marked.transform(
             size, Image.AFFINE, (w / size[0], 0, left, 0, h / size[1], top), resample
         )
