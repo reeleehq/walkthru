@@ -136,7 +136,9 @@ def progress_from_words(
     cap = _as_capture(capture)
     if not (cap.found and cap.words and cap.rects):
         return None
-    run = spoken_run(words, quote or cap.quote or cap.matched, origin_ms=origin_ms, **run_options)
+    run = spoken_run(
+        words, quote or cap.quote or cap.matched, origin_ms=origin_ms, **run_options
+    )
     if run is None:
         return None
     spoken, stop_ms = run
@@ -193,7 +195,10 @@ def progress_from_words(
                 return p0 + (p1 - p0) * ((t - t0) / (t1 - t0) if t1 > t0 else 1.0)
         return 1.0
 
-    progress.span = (knots[0][0], knots[-1][0])  # when the pen is down: times the camera
+    progress.span = (
+        knots[0][0],
+        knots[-1][0],
+    )  # when the pen is down: times the camera
     return progress
 
 
