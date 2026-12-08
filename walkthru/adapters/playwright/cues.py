@@ -52,6 +52,7 @@ from walkthru.core.schema import (
     HotspotCue,
     Rect,
     SpotlightCue,
+    Target,
 )
 
 if TYPE_CHECKING:  # type-checker only — never imported at runtime (firewall)
@@ -258,6 +259,23 @@ def cue_overlay_payload(
     raise TypeError(f"not a cue: {type(cue).__name__}")
 
 
+#: How far (CSS pixels) a given box may sit from the union of a passage's lines and still
+#: be that union: the two are read from the page a moment apart.
+_UNION_TOLERANCE_PX = 2.0
+
+
+def _is_union(rect: Rect, lines: list[Rect]) -> bool:
+    if not lines:
+        return False
+    edges = (
+        (rect.x, min(r.x for r in lines)),
+        (rect.y, min(r.y for r in lines)),
+        (rect.x + rect.width, max(r.x + r.width for r in lines)),
+        (rect.y + rect.height, max(r.y + r.height for r in lines)),
+    )
+    return all(abs(a - b) <= _UNION_TOLERANCE_PX for a, b in edges)
+
+
 class DomOverlayCueRenderer:
     """A :class:`~walkthru.ports.CueRenderer` that draws cues as DOM overlays on a page.
 
@@ -311,13 +329,10 @@ class DomOverlayCueRenderer:
             isinstance(cue, HighlightCue)
             and cue.shape == "marker"
             and cue.target is not None
-            and rect is None
         ):
-            # A marker is drawn over each line of its passage, not over their union.
-            locator = self._locator_()
-            line_rects = getattr(locator, "line_rects", None)
-            rects = await line_rects(cue.target) if line_rects else None
-            rect = None if rects is None else rects[0]
+            rects = await self._marker_lines(cue.target, rect)
+            if rects is not None:
+                rect = rects[0]
         if rect is None and cue.target is not None:
             rect = await self._locator_().bounds(cue.target)
         if rect is None:
@@ -333,6 +348,25 @@ class DomOverlayCueRenderer:
         )
         if payload is not None:
             await self._page.evaluate(_OVERLAY_SCRIPT, payload)
+
+    async def _marker_lines(
+        self, target: Target, rect: Optional[Rect]
+    ) -> Optional[list[Rect]]:
+        """The line boxes a marker is drawn over (never their union), or ``None`` to draw
+        at ``rect``. The filmed-tour and stills drivers hand over the target's union box,
+        which is replaced by its lines; any other ``rect`` is the caller's own choice."""
+        line_rects = getattr(self._locator_(), "line_rects", None)
+        if line_rects is None:
+            return None
+        try:
+            lines = await line_rects(target)
+        except LookupError:
+            if rect is None:
+                raise
+            return None
+        if rect is not None and not _is_union(rect, lines):
+            return None
+        return lines or None
 
     async def hide(self, cue_id: str) -> None:
         """Remove one cue's overlay (a cue whose ``durationMs`` ran out), keeping the others."""
