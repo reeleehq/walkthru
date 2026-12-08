@@ -108,7 +108,11 @@ def _width_before(
     middle = (box[1] + box[3]) / 2
     line = min(
         range(len(rects)),
-        key=lambda i: abs((rects[i][1] + rects[i][3]) / 2 - middle),
+        # the nearest line, and among those on one row (table cells) the one across
+        key=lambda i: (
+            abs((rects[i][1] + rects[i][3]) / 2 - middle),
+            max(0, rects[i][0] - x, x - rects[i][2]),
+        ),
     )
     x0, x1 = rects[line][0], rects[line][2]
     return sum(r[2] - r[0] for r in rects[:line]) + min(max(x, x0), x1) - x0

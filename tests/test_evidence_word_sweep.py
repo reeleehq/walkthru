@@ -134,3 +134,11 @@ def test_a_word_wrapped_over_two_lines_is_one_spoken_word():
     pen = progress_from_words(cap, [("longword", 0), ("so", 1000)])
     assert pen(0.425) == pytest.approx(0.5) and pen(0.85) == 1.0
     assert pen.span == (0.0, pytest.approx(0.85))
+
+
+def test_a_point_is_placed_on_the_box_of_its_row_it_falls_in():
+    from walkthru.evidence.clip import _width_before
+
+    rects = [(0, 0, 40, 10), (200, 0, 300, 10)]  # two cells of one table row
+    assert _width_before((250, 0, 300, 10), rects, 250) == 90
+    assert _width_before((0, 0, 40, 10), rects, 40) == 40
