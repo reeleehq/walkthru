@@ -147,3 +147,25 @@ def test_a_dark_page_gets_a_tint_not_a_multiply(_browser_ok):
     assert bars == 1
     under = _pixel(shot, int(rect.x + rect.width - 3), int(rect.y + 2))
     assert under[0] > 16 and under[0] > under[2], f"an amber wash over dark, got {under}"
+
+
+def test_a_marker_given_the_union_box_is_still_drawn_line_by_line():
+    """What the stills and filmed-tour drivers do: resolve the box, then ask for the cue."""
+    page = _FakePage([(10, 10, 100, 30), (0, 32, 60, 52)])
+    locator = PlaywrightElementLocator(page)
+    cue = HighlightCue(id="m", anchor=A, shape="marker", target=_passage())
+    renderer = DomOverlayCueRenderer(page, locator=locator)
+    union = asyncio.run(locator.bounds(cue.target))
+    asyncio.run(renderer.show(cue, union))
+    assert len(page.drawn[-1]["rects"]) == 2
+    # a box that is not the passage's is the caller's own: drawn as given
+    asyncio.run(renderer.show(cue, Rect(x=300, y=300, width=40, height=10)))
+    assert [r["x"] for r in page.drawn[-1]["rects"]] == [300]
+
+
+def test_a_marker_whose_passage_has_left_the_screen_uses_the_box_it_was_given():
+    page = _FakePage([(1, 1, 5, 5)], found=False)
+    cue = HighlightCue(id="m", anchor=A, shape="marker", target=_passage())
+    renderer = DomOverlayCueRenderer(page, locator=PlaywrightElementLocator(page))
+    asyncio.run(renderer.show(cue, Rect(x=3, y=3, width=4, height=4)))
+    assert [r["x"] for r in page.drawn[-1]["rects"]] == [3]
