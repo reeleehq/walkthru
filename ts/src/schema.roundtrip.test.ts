@@ -26,7 +26,7 @@ const loadFixture = (name: string): unknown =>
 const FIXTURES = ["minimal-demo.json", "full-demo.json"];
 
 // A field the Python side omits entirely when unset (currently only AssetRef.rights — see
-// walkthru/core/schema.py's model_serializer, added for thorwhalen/illustration#15) still has a
+// walkthru/core/schema.py's model_serializer, added for reeleehq/illustration#15) still has a
 // `.default(null)` in the codegened Zod, so parsing fills the key back in as `null`. That is not
 // coercion or loss — it normalizes an omitted optional to its explicit-null form — so it is the
 // one shape of divergence this reconciler allows: a key `parsed` has that `original` lacks is

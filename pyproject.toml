@@ -19,7 +19,7 @@ dependencies = ["pydantic>=2"]
 text = "MIT"
 
 [project.urls]
-Homepage = "https://github.com/thorwhalen/walkthru"
+Homepage = "https://github.com/reeleehq/walkthru"
 
 [project.optional-dependencies]
 # Installed by CI ([tool.wads.ci.install] below) so the PDF, marker and clip tests of

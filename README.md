@@ -193,7 +193,7 @@ To capture many sources, open one browser and pass it along: `with open_capture_
 
 The core and ports depend on **nothing** from our ecosystem. Integration with
 [`acture`](https://github.com/thorwhalen/acture) (the command layer),
-[`reelee`](https://github.com/thorwhalen/reelee) (the renderer), and `zodal` ships as
+[`reelee`](https://github.com/reeleehq/reelee) (the renderer), and `zodal` ships as
 **optional adapters**. You can `pip install walkthru` / `npm i acture-walkthru` and use the
 core with your own adapters.
 
@@ -209,7 +209,7 @@ core with your own adapters.
 The **Python side is implemented**: the Demo Document schema (the SSOT), the pure play/capture
 engine, dependency-free JSON + WebVTT + SRT export, segmented narration (synthesize → time → pace →
 assemble), and the first adapters (Playwright locator/recorder, the `mixing`/ElevenLabs voice
-synthesizer, and the [`reelee`](https://github.com/thorwhalen/reelee) Ken Burns render target). The TypeScript
+synthesizer, and the [`reelee`](https://github.com/reeleehq/reelee) Ken Burns render target). The TypeScript
 package currently ships the **schema seam** — a Zod validator codegened from the Pydantic SSOT — and
 its live capture/play engine over `acture` lands next.
 

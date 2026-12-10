@@ -1,6 +1,6 @@
 # A tour of reelee-studio's Commentary screen, as a commentary film
 
-A narrated walk through editing a commentary film in [reelee-studio](https://github.com/thorwhalen/reelee-web), using the `actually-romantic` production as the example. It watches a little of the film, reads it as a Storybook, browses its Pictures, opens one moment, changes how the camera moves over it and puts it back, looks at "Use a different picture", and closes.
+A narrated walk through editing a commentary film in [reelee-studio](https://github.com/reeleehq/reelee-web), using the `actually-romantic` production as the example. It watches a little of the film, reads it as a Storybook, browses its Pictures, opens one moment, changes how the camera moves over it and puts it back, looks at "Use a different picture", and closes.
 
 The tour is rendered as a **real commentary film**: the screenshots are its pictures and the narration is its spoken recording. It is then imported as a commentary *production*, so it opens, and can be edited, on the same screen it tours.
 

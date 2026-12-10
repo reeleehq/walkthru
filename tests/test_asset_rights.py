@@ -3,7 +3,7 @@
 This mirrors the illustration package's ``RIGHTS_FIELDS`` (its SSOT for the fields that answer
 "may we ship this, and whom must we credit?"), by name, so a producer that already holds an
 ``ImageResult``-shaped record can populate ``AssetRights`` one-for-one. See
-``thorwhalen/illustration#15`` (the consumer this field was added for) and ``thorwhalen/walkthru#32``.
+``reeleehq/illustration#15`` (the consumer this field was added for) and ``reeleehq/walkthru#32``.
 """
 
 from __future__ import annotations

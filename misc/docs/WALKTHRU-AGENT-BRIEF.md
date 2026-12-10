@@ -1,4 +1,4 @@
-# Build Brief — `thorwhalen/walkthru`
+# Build Brief — `reeleehq/walkthru`
 
 **For:** the coding agent that will scaffold and populate this repository.
 **From:** Thor Whalen.
@@ -194,7 +194,7 @@ not pull a dependency without reading its row there. Defaults we lean toward:
 
 -----
 
-## 6. Repository: `thorwhalen/walkthru` — populate it
+## 6. Repository: `reeleehq/walkthru` — populate it
 
 Host **both** the Python and the frontend work here.
 
