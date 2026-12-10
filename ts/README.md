@@ -1,6 +1,6 @@
 # acture-walkthru
 
-The **TypeScript surface of [walkthru](https://github.com/thorwhalen/walkthru)** —
+The **TypeScript surface of [walkthru](https://github.com/reeleehq/walkthru)** —
 a Zod schema (and its inferred types) for the *Demo Document*, the editable,
 re-renderable artifact that represents a demo/tour.
 

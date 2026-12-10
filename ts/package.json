@@ -25,11 +25,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thorwhalen/walkthru.git",
+    "url": "git+https://github.com/reeleehq/walkthru.git",
     "directory": "ts"
   },
-  "homepage": "https://github.com/thorwhalen/walkthru#readme",
-  "bugs": "https://github.com/thorwhalen/walkthru/issues",
+  "homepage": "https://github.com/reeleehq/walkthru#readme",
+  "bugs": "https://github.com/reeleehq/walkthru/issues",
   "dependencies": {
     "zod": "^4"
   },

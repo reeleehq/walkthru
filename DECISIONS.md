@@ -520,8 +520,8 @@ and the ffmpeg duration test pin the replacement.
 ## Open judgment calls deferred to issues (not yet decided)
 
 - Whether the Python **`play()` mirror** is the engine or TS gets its own live engine —
-  [#27](https://github.com/thorwhalen/walkthru/issues/27).
+  [#27](https://github.com/reeleehq/walkthru/issues/27).
 - Whether to register the Demo Document as a **`lacing` body schema** or stay
-  ecosystem-independent — [#28](https://github.com/thorwhalen/walkthru/issues/28).
+  ecosystem-independent — [#28](https://github.com/reeleehq/walkthru/issues/28).
 
 These are tracked as issues — the project's permanent development memory.

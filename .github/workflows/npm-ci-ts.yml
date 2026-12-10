@@ -1,6 +1,6 @@
 # npm auth: trusted publishing (OIDC) only. Never add an NPM_TOKEN secret.
 # npmjs.com -> each package -> Settings -> Trusted Publisher -> GitHub Actions:
-#   owner/repo = thorwhalen/walkthru, workflow filename = npm-ci-ts.yml, no environment.
+#   owner/repo = reeleehq/walkthru, workflow filename = npm-ci-ts.yml, no environment.
 # wads NPM CI — calls the reusable workflow hosted in i2mint/wads.
 #
 # All configuration lives in ts/package.json under the "wads"
