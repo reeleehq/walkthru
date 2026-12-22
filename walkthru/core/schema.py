@@ -268,6 +268,18 @@ class AssetRights(_Base):
     author: Optional[str] = None
     author_url: Optional[str] = None
     cacheable: Optional[bool] = None
+    #: What the licence asks beyond its name (illustration's condition codes). ``None``
+    #: means "not recorded", ``[]`` that it asks nothing more.
+    license_conditions: Optional[list[str]] = None
+
+    @model_serializer(mode="wrap")
+    def _omit_conditions_when_none(self, handler) -> dict:
+        """Unrecorded conditions are left out, so a walkthru older than the field loads."""
+        data = handler(self)
+        if self.license_conditions is None:
+            for key in ("license_conditions", "licenseConditions"):
+                data.pop(key, None)
+        return data
 
 
 class AssetRef(_Base):
