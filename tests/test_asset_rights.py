@@ -33,6 +33,7 @@ RIGHTS_FIELDS = (
     "author",
     "author_url",
     "cacheable",
+    "license_conditions",
 )
 
 
@@ -144,3 +145,13 @@ def test_pre_existing_documents_without_a_rights_key_still_load():
     )
     doc = DemoDocument.model_validate_json(old_style_json)
     assert doc.sections[0].steps[0].poster.rights is None
+
+
+def test_license_conditions_tell_not_recorded_from_none_asked():
+    """``None`` is left off the wire (older walkthru loads it); ``[]`` and codes are kept."""
+    assert "licenseConditions" not in AssetRights().model_dump(by_alias=True)
+    assert "license_conditions" not in AssetRights().model_dump()
+    for conditions in ([], ["no-standalone-resale"]):
+        wire = AssetRights(license_conditions=conditions).model_dump(by_alias=True)
+        assert wire["licenseConditions"] == conditions
+        assert AssetRights.model_validate(wire).license_conditions == conditions

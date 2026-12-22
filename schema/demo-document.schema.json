@@ -146,6 +146,21 @@
           ],
           "default": null,
           "title": "Cacheable"
+        },
+        "licenseConditions": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Licenseconditions"
         }
       },
       "title": "AssetRights",
