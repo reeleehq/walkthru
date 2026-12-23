@@ -237,6 +237,13 @@ def test_a_focus_rect_is_scaled_to_the_videos_pixels(tmp_path, video_width, fact
     assert "crop={}:{}:{}:{},".format(*even) in graph
 
 
-def test_a_scale_that_is_no_scale_is_refused():
+@pytest.mark.parametrize("factor", [0, -1, float("nan"), float("inf")])
+def test_a_scale_that_is_no_scale_is_refused(factor):
     with pytest.raises(ValueError, match="device_scale_factor"):
-        crop_box(None, 1.0, frame_w=10, frame_h=10, aspect=1.0, device_scale_factor=0)
+        crop_box(None, 1.0, frame_w=10, frame_h=10, aspect=1.0, device_scale_factor=factor)
+
+
+def test_a_tiny_focus_still_has_a_box():
+    tiny = Rect(x=799, y=449, width=5, height=5)
+    box = crop_box(tiny, 1.0, frame_w=800, frame_h=450, aspect=16 / 9, device_scale_factor=0.3)
+    assert box[2:] == (2, 2)

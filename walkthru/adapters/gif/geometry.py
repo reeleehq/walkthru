@@ -18,6 +18,7 @@ The whole of the camera's meaning lives here, so it is testable without a video 
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Optional, Sequence
 
@@ -109,8 +110,10 @@ def crop_box(
     ...          frame_w=1000, frame_h=1000, aspect=1.0, device_scale_factor=2)
     (200, 200, 400, 400)
     """
-    if not device_scale_factor > 0:
-        raise ValueError(f"device_scale_factor must be > 0; got {device_scale_factor!r}")
+    if not 0 < device_scale_factor < math.inf:
+        raise ValueError(
+            f"device_scale_factor must be a number above 0; got {device_scale_factor!r}"
+        )
     zoom = max(float(zoom or 1.0), 1e-6)
 
     if rect is None:
@@ -131,6 +134,7 @@ def crop_box(
     else:
         h = w / aspect
 
+    w, h = max(w, 2.0), max(h, 2.0)  # the smallest even box
     # Never ask for more than the frame has.
     if w > frame_w:
         w, h = float(frame_w), frame_w / aspect
