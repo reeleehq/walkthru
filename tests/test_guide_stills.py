@@ -513,6 +513,78 @@ def test_a_target_inside_a_scrolled_container_is_brought_into_view(tmp_path):
     assert Image.open(shots["open"]).size == (110, 50)  # x=0: the left pad is clamped
 
 
+def _passage_doc(passage, *steps, **more):
+    target = Target(primary=Locator(strategy="passage", value=passage), **more)
+    cue = HighlightCue(id="h", anchor=Anchor(step_id="open"), shape="marker", target=target)
+    return DemoDocument(id="p", sections=[Section(id="s", steps=steps)], tracks=Tracks(cues=[cue]))
+
+
+class _PageWithAPassage(_FakePage):
+    """A quote that is on screen only once it was scrolled there."""
+
+    def __init__(self, *, on_page=True, in_view=False):
+        super().__init__()
+        self.on_page, self.in_view, self.scrolled = on_page, in_view, 0
+
+    async def evaluate(self, script, arg=None):
+        if arg is None:
+            return self.geometry
+        if "quote" in arg:
+            if self.on_page and arg["scroll"]:
+                self.scrolled, self.in_view = self.scrolled + 1, True
+            return {"found": self.on_page and arg["nth"] == 0}
+        if "kind" in arg:
+            return self.evaluated.append(arg)
+        box = {"box": (10, 300, 90, 320), "onscreen": self.in_view, "hit": self.in_view}
+        return {"matched": "the quoted words", "boxes": [box], "words": [], "invisible": 0, "dpr": 1}
+
+
+@pytest.mark.parametrize(
+    "page, scrolled, missed",
+    [
+        (_PageWithAPassage(), 1, 0),
+        (_PageWithAPassage(in_view=True), 0, 0),
+        (_PageWithAPassage(on_page=False), 0, 1),
+    ],
+)
+def test_the_camera_brings_a_passage_into_view(tmp_path, page, scrolled, missed):
+    from walkthru.adapters.playwright.locator import PlaywrightElementLocator
+
+    step = CommandStep(id="open", command=Command(id="x"), timing=T0)
+    (cue,) = _passage_doc("the quoted words", step).tracks.cues
+    locator = PlaywrightElementLocator(page)
+    camera = StillCamera(
+        page=page, out_dir=tmp_path, renderer=DomOverlayCueRenderer(page, locator=locator), locator=locator
+    )
+
+    async def go():
+        for event in (StepEnter(step=step), CueBegin(cue=cue), StepExit(step=step)):
+            await camera(event)
+
+    asyncio.run(go())
+    assert (page.scrolled, len(camera.missed)) == (scrolled, missed)
+    assert list(camera.shots) == ["open"]
+    drawn = [p["kind"] for p in page.evaluated if p.get("kind") == "marker"]
+    assert drawn == ["marker"] * (1 - missed)
+
+
+def test_a_passage_inside_a_scrolled_container_is_brought_into_view(tmp_path):
+    pytest.importorskip("playwright.async_api")
+    from walkthru.adapters.playwright import play_stills
+
+    src = tmp_path / "inner.html"
+    src.write_text(
+        "<div style='height:200px;overflow:auto'><div style='height:2000px'></div><p>the quoted words</p></div>"
+    )
+    goto = Command(id="page.goto", params={"url": src.as_uri()})
+    doc = _passage_doc("the quoted words", CommandStep(id="open", command=goto, timing=T0))
+
+    async def go(page):
+        return await play_stills(doc, page, tmp_path / "s", image_format="png", pad=10)
+
+    assert asyncio.run(_with_page(go))["open"].exists()
+
+
 def test_export_pdf_prints_the_written_guide(tmp_path):
     pytest.importorskip("pdfdol.chromium")
     pytest.importorskip("playwright.sync_api")

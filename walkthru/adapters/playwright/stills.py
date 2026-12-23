@@ -210,9 +210,14 @@ class StillCamera:
     async def _bring_into_view(self, target) -> None:
         """Scroll the first candidate locator that matches into view (best effort: the locator
         decides afterwards whether the target is there)."""
-        from walkthru.adapters.playwright.locator import build_locator
+        from walkthru.adapters.playwright.locator import build_locator, passage_rects
 
         for loc in (target.primary, *target.fallbacks):
+            if loc.strategy == "passage":
+                for scroll in (False, True):  # move the page only when it is needed
+                    if await passage_rects(self.page, loc, scroll=scroll):
+                        return
+                continue
             candidate = build_locator(self.page, loc)
             if await candidate.count():
                 try:
