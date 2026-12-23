@@ -576,6 +576,8 @@ PASSAGE_PAGES = {
     + TALL.format(2000) + "<p>the quoted words</p></div>",
     "in a pane below the fold": TALL.format(1500) + "<div id='pane' style='height:200px;overflow:auto'>"
     + TALL.format(1000) + "<p>the quoted words</p>" + TALL.format(1000) + "</div>" + TALL.format(1500),
+    "in a body that scrolls": "<style>html,body{height:100%;overflow:auto;margin:0}</style><p>"
+    + "filler words here " * 900 + "the quoted words" + " more filler" * 1800 + "</p>",
     "in the page": TALL.format(2000) + "<p>the quoted words</p>" + TALL.format(2000),
 }  # fmt: skip
 
@@ -592,14 +594,21 @@ def test_a_passage_is_brought_into_view_wherever_it_is(tmp_path, where):
     assert camera.missed == [] and rect.y >= pane["top"] and rect.y + rect.height <= pane["bottom"]
 
 
-def test_a_passage_that_cannot_be_shown_leaves_the_page_where_it_was(tmp_path):
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        "<div style='height:0;overflow:hidden'><p>the quoted words</p></div>",
+        PASSAGE_PAGES["in the middle of a pane"].replace("<p>", "<p style='color:transparent'>"),
+    ],
+)
+def test_a_passage_that_cannot_be_shown_leaves_the_page_where_it_was(tmp_path, hidden):
     pytest.importorskip("playwright.async_api")
-    hidden = "<div style='height:0;overflow:hidden'><p>the quoted words</p></div>"
 
     async def go(page):
         await page.set_content("<!doctype html>" + TALL.format(2000) + hidden + TALL.format(2000))
         camera, _, _ = await _look_for_the_passage(page, tmp_path)
-        return len(camera.missed), await page.evaluate("window.scrollY")
+        scrolled = "[...document.querySelectorAll('*')].filter(e => e.scrollTop).length"
+        return len(camera.missed), await page.evaluate(scrolled)
 
     assert asyncio.run(_with_page(go)) == (1, 0)
 
