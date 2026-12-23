@@ -513,6 +513,125 @@ def test_a_target_inside_a_scrolled_container_is_brought_into_view(tmp_path):
     assert Image.open(shots["open"]).size == (110, 50)  # x=0: the left pad is clamped
 
 
+def _passage_doc(passage, *steps, **more):
+    target = Target(primary=Locator(strategy="passage", value=passage), **more)
+    cue = HighlightCue(id="h", anchor=Anchor(step_id="open"), shape="marker", target=target)
+    return DemoDocument(id="p", sections=[Section(id="s", steps=steps)], tracks=Tracks(cues=[cue]))
+
+
+class _PageWithAPassage(_FakePage):
+    """A quote that is on screen only once it was scrolled there."""
+
+    def __init__(self, *, on_page=True, in_view=False):
+        super().__init__()
+        self.on_page, self.in_view, self.scrolled = on_page, in_view, 0
+
+    async def evaluate(self, script, arg=None):
+        if arg is None:
+            return self.geometry
+        if "quote" in arg:
+            if self.on_page and arg["scroll"]:
+                self.scrolled, self.in_view = self.scrolled + 1, True
+            return {"found": self.on_page and arg["nth"] == 0}
+        if "kind" in arg:
+            return self.evaluated.append(arg)
+        box = {"box": (10, 300, 90, 320), "onscreen": self.in_view, "hit": self.in_view}
+        return {"matched": "the quoted words", "boxes": [box], "words": [], "invisible": 0, "dpr": 1}
+
+
+@pytest.mark.parametrize(
+    "page, scrolled, missed",
+    [
+        (_PageWithAPassage(), 1, 0),
+        (_PageWithAPassage(in_view=True), 0, 0),
+        (_PageWithAPassage(on_page=False), 0, 1),
+    ],
+)
+def test_the_camera_brings_a_passage_into_view(tmp_path, page, scrolled, missed):
+    from walkthru.adapters.playwright.locator import PlaywrightElementLocator
+
+    step = CommandStep(id="open", command=Command(id="x"), timing=T0)
+    (cue,) = _passage_doc("the quoted words", step).tracks.cues
+    locator = PlaywrightElementLocator(page)
+    camera = StillCamera(
+        page=page, out_dir=tmp_path, renderer=DomOverlayCueRenderer(page, locator=locator), locator=locator
+    )
+
+    async def go():
+        for event in (StepEnter(step=step), CueBegin(cue=cue), StepExit(step=step)):
+            await camera(event)
+
+    asyncio.run(go())
+    assert (page.scrolled, len(camera.missed)) == (scrolled, missed)
+    assert list(camera.shots) == ["open"]
+    drawn = [p["kind"] for p in page.evaluated if p.get("kind") == "marker"]
+    assert drawn == ["marker"] * (1 - missed)
+
+
+TALL = "<div style='height:{}px'></div>"
+PASSAGE_PAGES = {
+    "in the middle of a pane": "<div id='pane' style='height:200px;overflow:auto'>"
+    + TALL.format(1000) + "<p>the quoted words</p>" + TALL.format(1000) + "</div>",
+    "at the end of a pane": "<div id='pane' style='height:200px;overflow:auto'>"
+    + TALL.format(2000) + "<p>the quoted words</p></div>",
+    "in a pane below the fold": TALL.format(1500) + "<div id='pane' style='height:200px;overflow:auto'>"
+    + TALL.format(1000) + "<p>the quoted words</p>" + TALL.format(1000) + "</div>" + TALL.format(1500),
+    "in a body that scrolls": "<style>html,body{height:100%;overflow:auto;margin:0}</style><p>"
+    + "filler words here " * 900 + "the quoted words" + " more filler" * 1800 + "</p>",
+    "in the page": TALL.format(2000) + "<p>the quoted words</p>" + TALL.format(2000),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("where", list(PASSAGE_PAGES))
+def test_a_passage_is_brought_into_view_wherever_it_is(tmp_path, where):
+    pytest.importorskip("playwright.async_api")
+
+    async def go(page):
+        await page.set_content("<!doctype html>" + PASSAGE_PAGES[where])
+        return await _look_for_the_passage(page, tmp_path)
+
+    camera, rect, pane = asyncio.run(_with_page(go))
+    assert camera.missed == [] and rect.y >= pane["top"] and rect.y + rect.height <= pane["bottom"]
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        "<div style='height:0;overflow:hidden'><p>the quoted words</p></div>",
+        PASSAGE_PAGES["in the middle of a pane"].replace("<p>", "<p style='color:transparent'>"),
+    ],
+)
+def test_a_passage_that_cannot_be_shown_leaves_the_page_where_it_was(tmp_path, hidden):
+    pytest.importorskip("playwright.async_api")
+
+    async def go(page):
+        await page.set_content("<!doctype html>" + TALL.format(2000) + hidden + TALL.format(2000))
+        camera, _, _ = await _look_for_the_passage(page, tmp_path)
+        scrolled = "[...document.querySelectorAll('*')].filter(e => e.scrollTop).length"
+        return len(camera.missed), await page.evaluate(scrolled)
+
+    assert asyncio.run(_with_page(go)) == (1, 0)
+
+
+async def _look_for_the_passage(page, folder):
+    """The camera after a step with a cue on the passage, the passage's rect, what shows of its pane."""
+    from walkthru.adapters.playwright.locator import PlaywrightElementLocator
+
+    step = CommandStep(id="open", command=Command(id="x"), timing=T0)
+    (cue,) = _passage_doc("the quoted words", step).tracks.cues
+    locator = PlaywrightElementLocator(page)
+    renderer = DomOverlayCueRenderer(page, locator=locator)
+    camera = StillCamera(page=page, out_dir=folder, renderer=renderer, locator=locator)
+    for event in (StepEnter(step=step), CueBegin(cue=cue)):
+        await camera(event)
+    rect = None if camera.missed else await locator.bounds(cue.target)
+    pane = await page.evaluate(
+        "() => { const p = document.querySelector('#pane'); const b = p && p.getBoundingClientRect();"
+        " return p ? {top: b.top, bottom: b.bottom} : {top: 0, bottom: innerHeight}; }"
+    )
+    return camera, rect, pane
+
+
 def test_export_pdf_prints_the_written_guide(tmp_path):
     pytest.importorskip("pdfdol.chromium")
     pytest.importorskip("playwright.sync_api")

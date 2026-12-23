@@ -81,6 +81,34 @@ MAX_PASSAGE_OCCURRENCES = 6
 _PASSAGE_KEY = "walkthru-passage"
 
 
+async def passage_rects(page: Any, loc: Locator, *, scroll: bool = False) -> list[Rect]:
+    """The verified line boxes of a passage, or ``[]`` when it is not verifiably on screen.
+
+    ``scroll`` brings each occurrence into view before it is judged.
+    """
+    from walkthru.evidence.html import (
+        PASSAGE_LOCATE_JS,
+        PASSAGE_VERIFY_JS,
+        judge_passage,
+        locate_args,
+    )
+    from walkthru.evidence.text import merge_line_boxes
+
+    tries = [loc.nth] if loc.nth is not None else range(MAX_PASSAGE_OCCURRENCES)
+    for k in tries:
+        args = locate_args(loc.value, nth=k, key=_PASSAGE_KEY, scroll=scroll)
+        if not (await page.evaluate(PASSAGE_LOCATE_JS, args)).get("found"):
+            return []
+        state = await page.evaluate(PASSAGE_VERIFY_JS, {"key": _PASSAGE_KEY})
+        verdict = judge_passage(state, loc.value, nth=k)
+        if verdict.get("found"):
+            return [
+                Rect(x=b[0], y=b[1], width=b[2] - b[0], height=b[3] - b[1])
+                for b in merge_line_boxes(x["box"] for x in verdict["boxes"])
+            ]
+    return []
+
+
 class PlaywrightElementLocator:
     """A :class:`~walkthru.ports.ElementLocator` backed by Playwright ``bounding_box()``.
 
@@ -123,33 +151,9 @@ class PlaywrightElementLocator:
 
     async def _resolve_rects(self, loc: Locator) -> list[Rect]:
         if loc.strategy == "passage":
-            return await self._resolve_passage(loc)
+            return await passage_rects(self._page, loc)
         rect = await self._resolve(loc)
         return [rect] if rect is not None else []
-
-    async def _resolve_passage(self, loc: Locator) -> list[Rect]:
-        """The verified line boxes of the passage, or ``[]`` when it is not verifiably on screen."""
-        from walkthru.evidence.html import (
-            PASSAGE_LOCATE_JS,
-            PASSAGE_VERIFY_JS,
-            judge_passage,
-            locate_args,
-        )
-        from walkthru.evidence.text import merge_line_boxes
-
-        tries = [loc.nth] if loc.nth is not None else range(MAX_PASSAGE_OCCURRENCES)
-        for k in tries:
-            args = locate_args(loc.value, nth=k, key=_PASSAGE_KEY, scroll=False)
-            if not (await self._page.evaluate(PASSAGE_LOCATE_JS, args)).get("found"):
-                return []
-            state = await self._page.evaluate(PASSAGE_VERIFY_JS, {"key": _PASSAGE_KEY})
-            verdict = judge_passage(state, loc.value, nth=k)
-            if verdict.get("found"):
-                return [
-                    Rect(x=b[0], y=b[1], width=b[2] - b[0], height=b[3] - b[1])
-                    for b in merge_line_boxes(x["box"] for x in verdict["boxes"])
-                ]
-        return []
 
     async def _resolve(self, loc: Locator) -> Optional[Rect]:
         """The Playwright geometry for ``loc``, or ``None`` if it matches nothing visible.

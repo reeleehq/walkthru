@@ -62,6 +62,18 @@ _PAGE_GEOMETRY_SCRIPT = """() => ({
   vw: window.innerWidth, vh: window.innerHeight})"""
 
 
+# Where the page and everything in it that scrolls stand, and back to there.
+_KEEP_SCROLLS_SCRIPT = """() => {
+  window.__walkthruScrolls = [...document.querySelectorAll('*')]
+    .filter(e => e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth)
+    .map(e => [e, e.scrollLeft, e.scrollTop]);
+}"""
+_RESTORE_SCROLLS_SCRIPT = """() => {
+  for (const [e, left, top] of window.__walkthruScrolls || [])
+    e.scrollTo({left, top, behavior: 'instant'});
+}"""
+
+
 def still_clip(
     rects: Iterable[Rect],
     *,
@@ -210,9 +222,18 @@ class StillCamera:
     async def _bring_into_view(self, target) -> None:
         """Scroll the first candidate locator that matches into view (best effort: the locator
         decides afterwards whether the target is there)."""
-        from walkthru.adapters.playwright.locator import build_locator
+        from walkthru.adapters.playwright.locator import build_locator, passage_rects
 
         for loc in (target.primary, *target.fallbacks):
+            if loc.strategy == "passage":
+                # Move the page only when it is needed, and back when it did not help.
+                if await passage_rects(self.page, loc):
+                    return
+                await self.page.evaluate(_KEEP_SCROLLS_SCRIPT)
+                if await passage_rects(self.page, loc, scroll=True):
+                    return
+                await self.page.evaluate(_RESTORE_SCROLLS_SCRIPT)
+                continue
             candidate = build_locator(self.page, loc)
             if await candidate.count():
                 try:
