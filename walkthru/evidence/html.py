@@ -157,7 +157,13 @@ PASSAGE_LOCATE_JS = r"""
     let sc = sn.parentElement;
     while (sc && !(/(auto|scroll|overlay)/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight))
       sc = sc.parentElement;
-    (sc || window).scrollBy({top: off(), behavior: 'instant'});
+    if (sc && sc !== document.scrollingElement && sc !== document.body) {
+      // in the middle of its pane, which need not be the middle of the window
+      const b = r.getBoundingClientRect(), pane = sc.getBoundingClientRect();
+      sc.scrollBy({top: b.top + b.height / 2 - (pane.top + pane.height / 2), behavior: 'instant'});
+      const now = r.getBoundingClientRect();
+      if (now.top >= 0 && now.bottom <= innerHeight) return {found: true};
+    } else window.scrollBy({top: off(), behavior: 'instant'});
     // Wrong scroller guessed: fall back to the window.
     if (Math.abs(off()) > innerHeight * 0.25) window.scrollBy({top: off(), behavior: 'instant'});
   }

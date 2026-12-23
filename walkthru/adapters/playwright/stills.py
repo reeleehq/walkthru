@@ -62,6 +62,9 @@ _PAGE_GEOMETRY_SCRIPT = """() => ({
   vw: window.innerWidth, vh: window.innerHeight})"""
 
 
+_SCROLL_TO_SCRIPT = "(at) => window.scrollTo({...at, behavior: 'instant'})"
+
+
 def still_clip(
     rects: Iterable[Rect],
     *,
@@ -214,9 +217,15 @@ class StillCamera:
 
         for loc in (target.primary, *target.fallbacks):
             if loc.strategy == "passage":
-                for scroll in (False, True):  # move the page only when it is needed
-                    if await passage_rects(self.page, loc, scroll=scroll):
-                        return
+                # Move the page only when it is needed, and back when it did not help.
+                if await passage_rects(self.page, loc):
+                    return
+                before = await self.page.evaluate(_PAGE_GEOMETRY_SCRIPT)
+                if await passage_rects(self.page, loc, scroll=True):
+                    return
+                await self.page.evaluate(
+                    _SCROLL_TO_SCRIPT, {"left": before["sx"], "top": before["sy"]}
+                )
                 continue
             candidate = build_locator(self.page, loc)
             if await candidate.count():
