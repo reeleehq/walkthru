@@ -86,6 +86,7 @@ def crop_box(
     frame_w: int,
     frame_h: int,
     aspect: float,
+    device_scale_factor: float = 1.0,
 ) -> tuple[int, int, int, int]:
     """``(x, y, w, h)`` in whole pixels for one camera state.
 
@@ -94,6 +95,9 @@ def crop_box(
     clamped inside the frame, and rounded to even numbers -- odd dimensions break
     several encoders.
 
+    ``rect`` is in CSS pixels, the box in video pixels: ``device_scale_factor`` is the
+    video's pixels per CSS pixel.
+
     >>> crop_box(Rect(x=100, y=100, width=200, height=200), 1.0,
     ...          frame_w=1000, frame_h=1000, aspect=1.0)
     (100, 100, 200, 200)
@@ -101,7 +105,12 @@ def crop_box(
     ...                       frame_w=1000, frame_h=1000, aspect=2.0)
     >>> (w, h)  # widened to 2:1, still inside the frame
     (200, 100)
+    >>> crop_box(Rect(x=100, y=100, width=200, height=200), 1.0,
+    ...          frame_w=1000, frame_h=1000, aspect=1.0, device_scale_factor=2)
+    (200, 200, 400, 400)
     """
+    if not device_scale_factor > 0:
+        raise ValueError(f"device_scale_factor must be > 0; got {device_scale_factor!r}")
     zoom = max(float(zoom or 1.0), 1e-6)
 
     if rect is None:
@@ -109,10 +118,12 @@ def crop_box(
         h = frame_h / zoom
         cx, cy = frame_w / 2, frame_h / 2
     else:
-        w = float(rect.width) / zoom
-        h = float(rect.height) / zoom
-        cx = float(rect.x) + float(rect.width) / 2
-        cy = float(rect.y) + float(rect.height) / 2
+        x, y, width, height = (
+            float(v) * device_scale_factor
+            for v in (rect.x, rect.y, rect.width, rect.height)
+        )
+        w, h = width / zoom, height / zoom
+        cx, cy = x + width / 2, y + height / 2
 
     # Match the output aspect by growing the short side, never by cropping content away.
     if w / h < aspect:
@@ -143,6 +154,7 @@ def gif_filtergraph(
     fps: int = 12,
     dither: str = "bayer:bayer_scale=5",
     max_colors: int = 128,
+    device_scale_factor: float = 1.0,
 ) -> str:
     """The ffmpeg ``-filter_complex`` that crops each segment, concatenates and palettizes.
 
@@ -163,7 +175,12 @@ def gif_filtergraph(
     labels: list[str] = []
     for i, seg in enumerate(segments):
         x, y, w, h = crop_box(
-            seg.rect, seg.zoom, frame_w=frame_w, frame_h=frame_h, aspect=aspect
+            seg.rect,
+            seg.zoom,
+            frame_w=frame_w,
+            frame_h=frame_h,
+            aspect=aspect,
+            device_scale_factor=device_scale_factor,
         )
         label = f"v{i}"
         labels.append(f"[{label}]")
