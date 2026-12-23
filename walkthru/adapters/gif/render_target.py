@@ -132,6 +132,7 @@ def video_to_gif(
     fps: int = 12,
     max_colors: int = 128,
     dither: str = "bayer:bayer_scale=5",
+    device_scale_factor: float = 1.0,
     info: Optional[VideoInfo] = None,
     ffmpeg: str = "ffmpeg",
     ffprobe: str = "ffprobe",
@@ -146,6 +147,13 @@ def video_to_gif(
     for photographic content; for a UI capture -- flat fills, text, few colours -- pass
     ``dither="none"`` and a smaller ``max_colors``: dithering sprays noise across every
     flat region, which is exactly what a GIF cannot compress.
+
+    ``device_scale_factor`` is the video's pixels per CSS pixel, the unit of the segments'
+    focus rects: 2 for a film of the CDP recorder with ``screencast_launch_args(2)``.
+    Playwright's own recorder never enlarges a page, whatever the device scale: it shrinks
+    one that is larger than the video, else pads the rest. For its films the factor is
+    ``min(1, video_width / viewport_width, video_height / viewport_height)``: 0.625 for a
+    1280x720 viewport without a ``record_video_size``, which makes a video of 800x450.
     """
     if info is None:
         info = probe_video(video, ffprobe=ffprobe, runner=runner)
@@ -166,6 +174,7 @@ def video_to_gif(
         fps=fps,
         max_colors=max_colors,
         dither=dither,
+        device_scale_factor=device_scale_factor,
     )
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     _run(
@@ -202,6 +211,8 @@ class GifRenderTarget:
         fps: GIF frame rate. 10-15 reads as smooth for UI motion without bloating the file.
         dither: ffmpeg ``paletteuse`` dither mode. ``"none"`` for UI captures -- see
             :func:`video_to_gif`.
+        device_scale_factor: the video's pixels per CSS pixel (focus rects are CSS pixels);
+            :func:`video_to_gif` says what it is for each recorder.
         runner/prober: injected seams for testing (see the module docstring).
     """
 
@@ -215,6 +226,7 @@ class GifRenderTarget:
         max_colors: int = 128,
         dither: str = "bayer:bayer_scale=5",
         min_segment_ms: int = 80,
+        device_scale_factor: float = 1.0,
         ffmpeg: str = "ffmpeg",
         ffprobe: str = "ffprobe",
         runner: Runner = subprocess.run,
@@ -226,6 +238,7 @@ class GifRenderTarget:
         self._max_colors = max_colors
         self._dither = dither
         self._min_segment_ms = min_segment_ms
+        self._device_scale_factor = device_scale_factor
         self._ffmpeg = ffmpeg
         self._ffprobe = ffprobe
         self._runner = runner
@@ -247,6 +260,7 @@ class GifRenderTarget:
             fps=self._fps,
             max_colors=self._max_colors,
             dither=self._dither,
+            device_scale_factor=self._device_scale_factor,
             info=info,
             ffmpeg=self._ffmpeg,
             runner=self._runner,

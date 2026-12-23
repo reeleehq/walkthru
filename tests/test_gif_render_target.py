@@ -218,3 +218,32 @@ def test_a_document_without_a_camera_renders_the_whole_video(tmp_path):
     asyncio.run(GifRenderTarget("in.webm", tmp_path / "out.gif", runner=runner).export(doc))
     graph = runner.calls[-1][runner.calls[-1].index("-filter_complex") + 1]
     assert graph.count("crop=") == 1 and "concat=n=1" in graph
+
+
+@pytest.mark.parametrize("video_width, factor", [(2560, 2), (800, 0.625)])
+def test_a_focus_rect_is_scaled_to_the_videos_pixels(tmp_path, video_width, factor):
+    """The right half of a 1280x720 page, whatever the size it was filmed at."""
+    video_height = video_width * 720 // 1280
+    runner = FakeRunner(width=video_width, height=video_height)
+    doc = _doc_with_camera([(0, 1.0)])
+    focus = Rect(x=640, y=360, width=640, height=360)
+    key = doc.tracks.camera[0].model_copy(update={"focus": focus})
+    doc = doc.model_copy(update={"tracks": Tracks(camera=[key])})
+    target = GifRenderTarget("in.webm", tmp_path / "out.gif", runner=runner, device_scale_factor=factor)
+    asyncio.run(target.export(doc))
+    graph = runner.calls[-1][runner.calls[-1].index("-filter_complex") + 1]
+    w, h = video_width // 2, video_height // 2
+    even = [v - v % 2 for v in (w, h, w, h)]
+    assert "crop={}:{}:{}:{},".format(*even) in graph
+
+
+@pytest.mark.parametrize("factor", [0, -1, float("nan"), float("inf")])
+def test_a_scale_that_is_no_scale_is_refused(factor):
+    with pytest.raises(ValueError, match="device_scale_factor"):
+        crop_box(None, 1.0, frame_w=10, frame_h=10, aspect=1.0, device_scale_factor=factor)
+
+
+def test_a_tiny_focus_still_has_a_box():
+    tiny = Rect(x=799, y=449, width=5, height=5)
+    box = crop_box(tiny, 1.0, frame_w=800, frame_h=450, aspect=16 / 9, device_scale_factor=0.3)
+    assert box[2:] == (2, 2)
