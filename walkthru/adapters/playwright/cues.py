@@ -1,8 +1,7 @@
 """A Python ``CueRenderer``: draw a Demo Document's cues on the live page as DOM overlays.
 
-Until now the only planned :class:`~walkthru.ports.CueRenderer` was driver.js on the TS side, so
-nothing in Python could draw a cue: a step and its cues could be *filmed* only by an app that drew
-its own. :class:`DomOverlayCueRenderer` draws them on the page itself, as absolutely positioned
+Without a :class:`~walkthru.ports.CueRenderer`, a step and its cues can be *filmed* only in an app
+that draws its own. :class:`DomOverlayCueRenderer` draws them on the page itself, as absolutely positioned
 elements in one overlay layer, so a screenshot or a screencast of the page shows them:
 
 - ``highlight``: a ring around the target (``color``, ``thickness``, ``padding``, ``shape``);

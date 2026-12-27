@@ -5,8 +5,8 @@ and these ports import **nothing** from :mod:`walkthru.adapters` or :mod:`walkth
 no vendor type ever crosses a port boundary — that firewall is what keeps the core runnable and
 publishable with zero hard dependency on any vendor SDK or ecosystem package (brief §4, §6).
 
-Ports are interfaces only; real implementations live in :mod:`walkthru.adapters` (e.g. Playwright,
-OBS, WhisperX, Piper) and :mod:`walkthru.ecosystem` (acture, reelee), and in-memory fakes live in
+Ports are interfaces only; real implementations live in :mod:`walkthru.adapters` (e.g. Playwright)
+and :mod:`walkthru.ecosystem` (e.g. reelee), and in-memory fakes live in
 the test suite. The ports are deliberately ``async`` because their real implementations do I/O
 (browser automation, recording, transcription); the engine awaits whatever is awaitable.
 """

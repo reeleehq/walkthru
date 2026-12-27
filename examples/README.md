@@ -51,9 +51,9 @@ Without Playwright, its Chromium or ffmpeg it says what is missing and exits cle
 ## Where the real adapters plug in
 
 These examples use an in-memory `executor` and a fixed invocation stream so they stay
-dependency-free. In a live run those seams are filled by adapters behind the
+dependency-free. In a live run those seams are for adapters behind the
 [ports](../walkthru/ports/__init__.py): the executor by `acture`'s `registry.dispatch` or a
-Playwright `page`; the capture stream by an `ActionRecorder` tapping the live command bus; the
+Playwright `page`; the capture stream by an `ActionRecorder` tapping the live command bus (none ships yet); the
 JSON hand-off by the [`reelee` render target](../walkthru/ecosystem/reelee/render_target.py)
 for an actual Ken Burns video. Swapping any of them requires no change to the core or to these
 documents — that is the whole point of the firewall (see [`PLAN.md`](../PLAN.md) §2, §3.4).

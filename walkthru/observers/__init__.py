@@ -3,7 +3,7 @@
 PLAN.md §4 frames the recorder, overlay, narrator, pacer, and logger as "all just observers". This
 package is the home for the ones that are *pure* — depending only on :mod:`walkthru.core`, with no
 vendor SDK — so they import and test without any optional extra. Vendor-backed observers (a
-Playwright recorder, a driver.js cue renderer) live in :mod:`walkthru.adapters` /
+Playwright recorder, a cue renderer) live in :mod:`walkthru.adapters` /
 :mod:`walkthru.ecosystem` instead, behind the ports firewall.
 
 Currently: :class:`~walkthru.observers.pacing.WallClockPacer`, which replays a Demo Document in

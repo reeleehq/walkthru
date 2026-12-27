@@ -191,18 +191,17 @@ To capture many sources, open one browser and pass it along: `with open_capture_
 
 ## Ecosystem-biased, ecosystem-independent
 
-The core and ports depend on **nothing** from our ecosystem. Integration with
-[`acture`](https://github.com/thorwhalen/acture) (the command layer),
-[`reelee`](https://github.com/reeleehq/reelee) (the renderer), and `zodal` ships as
-**optional adapters**. You can `pip install walkthru` / `npm i acture-walkthru` and use the
-core with your own adapters.
+The core and ports depend on **nothing** from our ecosystem. Integrations with it are **optional
+adapters** (`walkthru/ecosystem/`). An app whose commands go through
+[`acture`](https://github.com/i2mint/acture) is played by an executor you write, which dispatches
+them. You can `pip install walkthru` and use the core with your own adapters.
 
 ## Packages
 
 | Package | Registry | Role |
 |---|---|---|
-| `walkthru` | PyPI | Python core + schema SSOT + render hand-off |
-| `acture-walkthru` | npm | TS core + the live capture/play engine over `acture` |
+| `walkthru` | PyPI | Schema SSOT + the play/capture engine + adapters + render hand-off |
+| `acture-walkthru` | npm | The Demo Document in TypeScript: Zod schema + types |
 
 ## Status
 
@@ -210,8 +209,8 @@ The **Python side is implemented**: the Demo Document schema (the SSOT), the pur
 engine, dependency-free JSON + WebVTT + SRT export, segmented narration (synthesize → time → pace →
 assemble), and the first adapters (Playwright locator/recorder, the `mixing`/ElevenLabs voice
 synthesizer, and the [`reelee`](https://github.com/reeleehq/reelee) Ken Burns render target). The TypeScript
-package currently ships the **schema seam** — a Zod validator codegened from the Pydantic SSOT — and
-its live capture/play engine over `acture` lands next.
+package ships the **schema and its types**: a Zod validator codegened from the Pydantic SSOT. It has no
+engine: `play()` and `record()` are Python's ([`DECISIONS.md`](./DECISIONS.md) §D19).
 
 See [`PLAN.md`](./PLAN.md) for the implementation plan, [`DECISIONS.md`](./DECISIONS.md) for design
 decisions and deviations from the brief, and the repo's **enhancement issues** for the running

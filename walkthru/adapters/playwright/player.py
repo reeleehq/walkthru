@@ -1,9 +1,8 @@
 """Playwright ``CommandPlayer`` — run a Demo Document's commands against a real page.
 
-The Python-side counterpart to the TS ``acture`` player. Until now the Playwright adapters
-could *locate*, *wait* and *record*, but nothing could **act**: a Demo Document could
-describe a browser demo and walkthru could not play it without an app-specific executor.
-This closes that gap for the commonest case -- driving a web page directly.
+The other Playwright adapters *locate*, *wait* and *record*; this one **acts**, so a Demo
+Document that describes a browser demo can be played without an app-specific executor, in
+the commonest case -- driving a web page directly.
 
 Commands stay vendor-neutral (``Command(id, params)``); the mapping from an id to a page
 operation lives in :data:`PAGE_COMMANDS`, which is a keyword argument, so an app with its

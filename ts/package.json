@@ -1,7 +1,7 @@
 {
   "name": "acture-walkthru",
   "version": "0.0.5",
-  "description": "Turn a sequence of app commands into an editable, re-renderable demo/tour artifact.",
+  "description": "Zod schema and TypeScript types for walkthru's Demo Document, an editable, re-renderable demo/tour artifact.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

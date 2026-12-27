@@ -13,8 +13,8 @@
  * fields optional). Annotate literals with the latter, parse results with the
  * former.
  *
- * The live capture/play engine (over `acture`) lands in a later stage; for now
- * the package is the schema seam.
+ * That is the whole package: schema and types. The engine is Python's: `play()`
+ * and `record()` in the package `walkthru` (`DECISIONS.md` §D19).
  */
 export { demoDocumentSchema } from "./schema.generated.js";
 export type { DemoDocument, DemoDocumentInput } from "./schema.generated.js";
