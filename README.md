@@ -191,11 +191,10 @@ To capture many sources, open one browser and pass it along: `with open_capture_
 
 ## Ecosystem-biased, ecosystem-independent
 
-The core and ports depend on **nothing** from our ecosystem. Integration with
-[`acture`](https://github.com/thorwhalen/acture) (the command layer),
-[`reelee`](https://github.com/reeleehq/reelee) (the renderer), and `zodal` ships as
-**optional adapters**. You can `pip install walkthru` and use the core with your own
-adapters.
+The core and ports depend on **nothing** from our ecosystem. Integrations with it are **optional
+adapters** (`walkthru/ecosystem/`). An app whose commands go through
+[`acture`](https://github.com/i2mint/acture) is played by an executor you write, which dispatches
+them. You can `pip install walkthru` and use the core with your own adapters.
 
 ## Packages
 

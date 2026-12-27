@@ -5,7 +5,9 @@ OBS/ffmpeg, WhisperX, Piper, ...). Adapters depend on ports, **never the reverse
 the core never imports anything from here. Each adapter's heavy dependency is an *optional* extra,
 so installing walkthru's core pulls in no vendor SDK.
 
-Implemented so far: :mod:`walkthru.adapters.export` (the frozen-JSON ``RenderTarget`` and WebVTT
-caption export) and :mod:`walkthru.adapters.playwright` (the web-first ``ElementLocator``,
-``Recorder``, ``ReadinessWaiter`` and ``CueRenderer``). See ``PLAN.md`` §3.4.
+Implemented so far: :mod:`walkthru.adapters.export` (the frozen-JSON ``RenderTarget``, WebVTT and
+SRT captions), :mod:`walkthru.adapters.playwright` (``CommandPlayer``, ``ElementLocator``,
+``Recorder``, ``ReadinessWaiter`` and ``CueRenderer`` for a web page), :mod:`walkthru.adapters.gif`
+and :mod:`walkthru.adapters.guide` (two more ``RenderTarget`` classes) and :mod:`walkthru.adapters.synth`
+(a ``Synthesizer``). No ``ActionRecorder`` or ``Transcriber`` yet. See ``PLAN.md`` §3.4.
 """

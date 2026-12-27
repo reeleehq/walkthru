@@ -38,6 +38,8 @@ operates, so the toolchain exists. Ecosystem-independence is preserved: Pydantic
 permissive third-party dep, not an ecosystem package; the `lacing` hook is an optional
 `ecosystem/` adapter.
 
+**Superseded in part by §D19:** the live engine is Python's. TS still consumes codegened types.
+
 ---
 
 ## D2. First `RenderTarget` is reelee's Ken Burns contract, not Remotion — **[deviation]**
@@ -97,8 +99,9 @@ wrap `registry.dispatch` exactly as `acture-telemetry`/`acture-devtools` already
 **Implication:** much of the TS engine is *composition over acture*, not new code. This is the
 single biggest scope reduction inspection produced.
 
-**Superseded in part by §D19:** there is no TS engine. The relation to acture's two primitives holds;
-the code that has it is Python's `play()` and `record()`.
+**Superseded in part by §D19:** there is no TS engine, and `acture-walkthru` is not a
+dispatch-observer package: it does not depend on acture. The relation to acture's two primitives
+holds; the code that has it is Python's `play()` and `record()`.
 
 ---
 
@@ -122,7 +125,8 @@ models honor the same subset so codegen stays faithful.
 `zodal` is MIT. `acture` is the lone **Apache-2.0** package; since `acture-walkthru` builds on
 acture, Apache-2.0 is the relevant *inbound* license, and MIT is outbound-compatible with it
 (MIT code may depend on Apache-2.0). MIT keeps walkthru aligned with the Python orbit it
-publishes into while remaining compatible with the acture tie.
+publishes into while remaining compatible with the acture tie. (Since §D19 `acture-walkthru` has no
+acture dependency; the licence choice stands.)
 
 ---
 
@@ -522,15 +526,16 @@ and the ffmpeg duration test pin the replacement.
 
 ## D19. Python owns `play()`; TypeScript ships the schema and its types — **[deviation]**
 
-**Brief and PLAN §2 said:** the live capture/play engine is TypeScript, over acture, and Python's `play()` is a mirror for headless runs.
+**PLAN §2 originally said:** the live capture/play engine is TypeScript, over acture, and Python's `play()` is a mirror for headless runs. (The brief had a `play()` core in both languages.)
 
 **Decision** ([#27](https://github.com/reeleehq/walkthru/issues/27)): Python's `play()`, `record()` and `iter_events()` are *the* engine. `acture-walkthru` ships the generated Zod schema and the inferred types, and no engine.
 
-**Why:** the Python engine covers both modes and is tested, and the adapters that play, film and draw cues in a live browser (§D15, §D17) are built on it. A second engine would turn the event stream (`walkthru/core/events.py`) into a cross-language contract, with a spec, fixtures and a drift guard to keep.
+**Why:** the Python engine covers both modes and is tested, and the adapters that play and film a live browser (§D15, §D17) and draw cues on it (`walkthru/adapters/playwright/cues.py`) are built on it. A second engine would turn the event stream (`walkthru/core/events.py`) into a cross-language contract, with a spec, fixtures and a drift guard to keep.
 
 **Consequences:**
 
-- `events.py` stays a Python implementation detail. The Demo Document is the only thing that crosses languages.
+- `events.py` stays a Python API, not a cross-language contract. The Demo Document is the only thing that crosses languages.
+- `ts/` needs no core/adapter firewall of its own (§D6 planned one).
 - Capture over acture (PLAN §5) is reached from Python, through the page. That adapter is not built.
 - The npm package keeps its name, although it does less than the name suggests.
 
@@ -538,9 +543,10 @@ and the ffmpeg duration test pin the replacement.
 
 ---
 
-## Open judgment calls deferred to issues (not yet decided)
+## Judgment calls deferred to issues
 
 - Whether to register the Demo Document as a **`lacing` body schema** or stay
-  ecosystem-independent — [#28](https://github.com/reeleehq/walkthru/issues/28).
+  ecosystem-independent — [#28](https://github.com/reeleehq/walkthru/issues/28): deferred, nothing
+  is built.
 
 These are tracked as issues — the project's permanent development memory.

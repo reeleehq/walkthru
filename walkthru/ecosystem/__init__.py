@@ -9,6 +9,6 @@ extra — so the core runs, tests, and publishes with zero hard dependency on an
 (brief §2.1).
 
 Implemented: :mod:`~walkthru.ecosystem.reelee` (the ``RenderTarget``) and
-:mod:`~walkthru.ecosystem.cosmosgl` (an executor). The ``acture`` capture tap and the ``lacing``
-registration are not. See ``DECISIONS.md`` §D2, §D3 and §D19.
+:mod:`~walkthru.ecosystem.cosmosgl` (an executor). Neither ``acture`` piece is, nor the ``lacing``
+registration. See ``DECISIONS.md`` §D2, §D3 and §D19.
 """
