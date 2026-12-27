@@ -15,7 +15,7 @@ whoever could see the ecosystem code. Three of those conclusions move:
 
 | Brief said | Ecosystem reality | Consequence |
 |---|---|---|
-| Command layer is "an existing command-dispatch architecture" (unnamed) | It is **`acture`** (TS/React, Apache-2.0). It already ships `recordSequence()` (capture) and `replaySequence()` (replay) over `registry.dispatch`. | walkthru is a *thin consumer* of acture, not a new engine. `play()` ≈ `replaySequence(registry, seq, {onStep})`; capture ≈ wrap `registry.dispatch`. |
+| Command layer is "an existing command-dispatch architecture" (unnamed) | It is **`acture`** (TS/React, Apache-2.0). It already ships `recordSequence()` (capture) and `replaySequence()` (replay) over `registry.dispatch`. | walkthru is a *thin consumer* of acture, not a new engine (superseded: `DECISIONS.md` §D19). `play()` ≈ `replaySequence(registry, seq, {onStep})`; capture ≈ wrap `registry.dispatch`. |
 | Zod is the presumptive SSOT; author the schema in Zod/`zodal` | The federation authors schemas in **Pydantic (Python)** and **codegens Zod** from the exported JSON Schema (`reelee` → `reelee-web`). | SSOT authored **Python-first** (Pydantic v2); Zod is codegened. Reverses the brief's bias — see [`DECISIONS.md`](./DECISIONS.md) §D1. |
 | Renderer hand-off ≈ Remotion "input props" (proxy for `reelee`) | `reelee` is a **MoviePy/ffmpeg Ken Burns** renderer. Input contract = a `reelee.Project` graph → ordered `list[PanelView]` + `render_kenburns_video(...)` kwargs. **Not Remotion.** | First `RenderTarget` adapter maps the Demo Document → reelee's `PanelView`/`render_kenburns_video` contract. Remotion stays a *secondary, external* adapter. See §6. |
 
@@ -157,14 +157,14 @@ for human review**, never a silent SSOT rewrite.
 
 | Port | First real adapter | Notes |
 |---|---|---|
-| `CommandPlayer` | **`acture` registry** (`dispatch`) | Reached from Python through the Playwright `page`. For non-acture web, the `page` itself. |
-| `ActionRecorder` | **`acture` `recordSequence` / dispatch-wrap** | Capture mode (§5). Not built yet; would be reached the same way. |
-| `Recorder` | **Playwright `screencast`** | Swap to OBS/ffmpeg for hero quality with zero core change. |
+| `CommandPlayer` | **Playwright `page`** | `walkthru/adapters/playwright/player.py` (§D15). Planned as the `acture` registry, which an executor of your own reaches through the page. |
+| `ActionRecorder` | **`acture` `recordSequence` / dispatch-wrap** | Capture mode (§5). Not built. |
+| `Recorder` | **Playwright `screencast`** | Or Chrome's own screencast, for device-resolution frames (§D17). |
 | `ElementLocator` | **Playwright `boundingBox()`** | |
 | `ReadinessWaiter` | **Playwright `Locator.wait_for` / `Page.wait_for_load_state`** | Resolves `timing.waitFor`; `walkthru/adapters/playwright/readiness.py`. |
 | `CueRenderer` | **DOM overlays drawn through Playwright** | `walkthru/adapters/playwright/cues.py`; planned as driver.js. |
-| `Transcriber` | **WhisperX** | |
-| `Synthesizer` | **`mixing`** (ElevenLabs) | `DECISIONS.md` §D12; planned as Piper. |
+| `Transcriber` | **WhisperX** (draft: Web Speech) | Not built. |
+| `Synthesizer` | **`mixing`** (ElevenLabs) | `DECISIONS.md` §D12; planned as Piper (draft: Web Speech / Kokoro.js). |
 | `RenderTarget` | **reelee** (§6) | Frozen JSON projection → reelee Project / `PanelView`. |
 
 ---
@@ -200,7 +200,7 @@ It monkey-patches `registry.dispatch`, pushing `{commandId, params}` after each 
 dispatch, and restores the original on `stop()` — structurally identical to
 `acture-telemetry`'s `instrumentTelemetry` and `acture-devtools`' `instrumentRegistry`.
 
-**walkthru's `ActionRecorder` adapter is a `recordSequence` superset:** same `dispatch` wrap,
+**As first planned, walkthru's `ActionRecorder` adapter is a `recordSequence` superset:** same `dispatch` wrap,
 but instead of bare `SequenceStep`s it emits `CommandStep`s into a Demo Document, and (in the
 browser) co-records the rrweb time-base via `addCustomEvent(commandId, params)` so the
 interaction stream and the command stream stay aligned. **The command-dispatch layer is the
@@ -208,8 +208,8 @@ source of truth; rrweb/pixels are the aligned side-channel.** The single primiti
 `Registry.dispatch` (`acture/packages/core/src/registry.ts`).
 
 **Where it runs.** The engine is Python's (`DECISIONS.md` §D19), so the tap would be a small script in
-the page that hands each `{commandId, params}` to a Python `ActionRecorder`, whose stream feeds
-`record()`. No such adapter exists yet.
+the page that hands each `{commandId, params}` to a Python `ActionRecorder`. That port yields
+`CommandInvocation`s, and `record()` turns them into the document. No such adapter exists yet.
 
 ---
 
@@ -282,11 +282,11 @@ OTIO (NLE round-trip), WebVTT/SRT (captions — nearly free from the narration t
    nine port Protocols — fully unit-tested with **in-memory fakes**, zero vendor deps. Add
    the firewall CI check.
 3. **One real adapter per essential port** for the web-first generative path (acture executor
-   + Playwright recorder/locator + DOM-overlay cues).
+   + Playwright recorder/locator + driver.js cues; built as in §3.4).
 4. **Capture mode** producing the same Demo Document via the `dispatch` interception observer.
 5. **Render hand-off**: the `reelee` `RenderTarget` (frozen JSON projection → Ken Burns).
-6. **Narration**: `Transcriber`/`Synthesizer` behind their ports + WebVTT
-   export.
+6. **Narration**: `Transcriber`/`Synthesizer` with at least the draft tier (Web Speech /
+   Piper) + WebVTT export; hosted-TTS stubbed behind the same port (built as in §3.4).
 7. **Two runnable `examples/`** (generative + capture) + README quickstart.
 
 Adapters must never be required to run core tests.
@@ -307,4 +307,4 @@ Adapters must never be required to run core tests.
   `ts/scripts/codegen.mjs` over the committed JSON Schema (`json-schema-to-zod` + zod v4, refs
   pre-inlined), not reelee-web's `export-schemas`/`lacing` toolchain.
 - Whether to register the Demo Document as a `lacing` body schema or stay ecosystem-independent
-  — [#28](https://github.com/reeleehq/walkthru/issues/28).
+  — [#28](https://github.com/reeleehq/walkthru/issues/28): deferred.

@@ -56,7 +56,7 @@ const validated: DemoDocument = demoDocumentSchema.parse(doc);
 
 ## What's here
 
-`demoDocumentSchema` (the Zod validator) and the `DemoDocument` / `DemoDocumentInput` types. There is no engine in this package: to play or capture a Demo Document, use the Python package.
+`demoDocumentSchema` (the Zod validator) and the `DemoDocument` / `DemoDocumentInput` types. There is no engine in this package: to play a Demo Document, or to assemble one from a stream of commands, use the Python package.
 
 The Python package [`walkthru`](https://pypi.org/project/walkthru/) owns the schema
 SSOT, the pure play/capture engine, and the render hand-off.

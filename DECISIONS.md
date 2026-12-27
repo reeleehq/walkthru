@@ -161,7 +161,7 @@ two sessions colliding, walkthru:
 
 **Single TS package, not a monorepo (for MVP).** `acture`/`zodal` are pnpm+turbo monorepos, but
 walkthru's MVP needs only one publishable package. The core/adapter firewall is enforced
-*within* one package (subpath exports + an import-boundary lint such as dependency-cruiser +
+*within* one package (not needed since §D19: subpath exports + an import-boundary lint such as dependency-cruiser +
 optional peer deps) — separate packages would be premature. The wads single-package overlay
 fits; we graduate to the `ts-monorepo` profile (reserved in #39) only if adapters ever need
 independent versioning.

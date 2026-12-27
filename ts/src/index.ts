@@ -13,9 +13,8 @@
  * fields optional). Annotate literals with the latter, parse results with the
  * former.
  *
- * That is the whole package: schema and types. Playing a document and capturing
- * one are done by the Python package `walkthru`, whose `play()` and `record()`
- * are the engine (`DECISIONS.md` §D19).
+ * That is the whole package: schema and types. The engine is Python's: `play()`
+ * and `record()` in the package `walkthru` (`DECISIONS.md` §D19).
  */
 export { demoDocumentSchema } from "./schema.generated.js";
 export type { DemoDocument, DemoDocumentInput } from "./schema.generated.js";
