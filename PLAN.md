@@ -94,10 +94,9 @@ walkthru/                        # repo root
 > the two work streams wouldn't collide; walkthru now runs `npm-ci-ts.yml` off the reusable
 > `npm-ci.yml`, configured from `ts/package.json`'s `wads.ci` block. The two publish gates are
 > separate on purpose — see `DECISIONS.md` §D6 and `tests/test_ci_workflow.py`. The TS side is a
-> **single package** (`acture-walkthru`), today just the schema seam (`src/index.ts` +
-> `schema.generated.ts`, typechecked by `npm run lint` → `tsc --noEmit`). When adapters land, the
-> core/adapter firewall will be enforced *within* the package via subpath exports + an
-> import-boundary lint + optional peer deps, so we do not need a multi-package monorepo for MVP.
+> **single package** (`acture-walkthru`), the schema and its types (`src/index.ts` +
+> `schema.generated.ts`, typechecked by `npm run lint` → `tsc --noEmit`). It has no engine and no
+> adapters (`DECISIONS.md` §D19), so it needs neither a monorepo nor a firewall of its own.
 
 **Firewall (mandatory, CI-enforced):** `core/` and `ports/` import nothing from `adapters/`
 or `ecosystem/`. Adapters depend on ports, never the reverse. A CI check imports the core
@@ -105,13 +104,12 @@ with **no optional deps installed** and asserts it loads and its tests pass.
 
 **Language split is intentional, not redundant:**
 
-- **TS `acture-walkthru`** is where the *live* action is — capture taps `acture`'s
-  `registry.dispatch`; generative play replays through the same registry. Browser cues
-  (driver.js), synthetic cursor (Motion/FLIP), and draft narration (Web Speech / Kokoro.js)
-  live here.
-- **Python `walkthru`** owns the **SSOT authoring** (Pydantic), JSON-Schema emission, the
-  **render hand-off** to `reelee`, and heavy narration (WhisperX / Piper). A Python `play()`
-  mirror drives Playwright-Python for headless generative runs.
+- **Python `walkthru`** owns the **SSOT authoring** (Pydantic), JSON-Schema emission, **the
+  engine** (`play()`, `record()` and the lifecycle events), the adapters (a live browser is driven
+  through Playwright-Python, cues and synthetic cursor included), narration, and the
+  **render hand-off** to `reelee`.
+- **TS `acture-walkthru`** ships the **schema and its types**, so a TypeScript app can validate,
+  type and edit a Demo Document. It does not play or capture one (`DECISIONS.md` §D19).
 - The **JSON Demo Document** is the only thing that crosses between them.
 
 ---
@@ -159,14 +157,14 @@ for human review**, never a silent SSOT rewrite.
 
 | Port | First real adapter | Notes |
 |---|---|---|
-| `CommandPlayer` | **`acture` registry** (`dispatch`) | The executor *is* `acture`. For non-acture web, Playwright `page`. |
-| `ActionRecorder` | **`acture` `recordSequence` / dispatch-wrap** | Capture mode (§5). |
+| `CommandPlayer` | **`acture` registry** (`dispatch`) | Reached from Python through the Playwright `page`. For non-acture web, the `page` itself. |
+| `ActionRecorder` | **`acture` `recordSequence` / dispatch-wrap** | Capture mode (§5). Not built yet; would be reached the same way. |
 | `Recorder` | **Playwright `screencast`** | Swap to OBS/ffmpeg for hero quality with zero core change. |
 | `ElementLocator` | **Playwright `boundingBox()`** | |
 | `ReadinessWaiter` | **Playwright `Locator.wait_for` / `Page.wait_for_load_state`** | Resolves `timing.waitFor`; `walkthru/adapters/playwright/readiness.py`. |
-| `CueRenderer` | **driver.js** (spotlight/highlight) + DOM callouts | Avoid intro.js (AGPL). |
-| `Transcriber` | **WhisperX** (draft: Web Speech) | |
-| `Synthesizer` | **Piper** (MIT) (draft: Web Speech / Kokoro.js) | Hosted TTS stubbed behind same port. |
+| `CueRenderer` | **DOM overlays drawn through Playwright** | `walkthru/adapters/playwright/cues.py`; planned as driver.js. |
+| `Transcriber` | **WhisperX** | |
+| `Synthesizer` | **`mixing`** (ElevenLabs) | `DECISIONS.md` §D12; planned as Piper. |
 | `RenderTarget` | **reelee** (§6) | Frozen JSON projection → reelee Project / `PanelView`. |
 
 ---
@@ -208,6 +206,10 @@ browser) co-records the rrweb time-base via `addCustomEvent(commandId, params)` 
 interaction stream and the command stream stay aligned. **The command-dispatch layer is the
 source of truth; rrweb/pixels are the aligned side-channel.** The single primitive tapped is
 `Registry.dispatch` (`acture/packages/core/src/registry.ts`).
+
+**Where it runs.** The engine is Python's (`DECISIONS.md` §D19), so the tap would be a small script in
+the page that hands each `{commandId, params}` to a Python `ActionRecorder`, whose stream feeds
+`record()`. No such adapter exists yet.
 
 ---
 
@@ -280,11 +282,11 @@ OTIO (NLE round-trip), WebVTT/SRT (captions — nearly free from the narration t
    nine port Protocols — fully unit-tested with **in-memory fakes**, zero vendor deps. Add
    the firewall CI check.
 3. **One real adapter per essential port** for the web-first generative path (acture executor
-   + Playwright recorder/locator + driver.js cues).
+   + Playwright recorder/locator + DOM-overlay cues).
 4. **Capture mode** producing the same Demo Document via the `dispatch` interception observer.
 5. **Render hand-off**: the `reelee` `RenderTarget` (frozen JSON projection → Ken Burns).
-6. **Narration**: `Transcriber`/`Synthesizer` with at least the draft tier (Web Speech /
-   Piper) + WebVTT export; hosted-TTS stubbed behind the same port.
+6. **Narration**: `Transcriber`/`Synthesizer` behind their ports + WebVTT
+   export.
 7. **Two runnable `examples/`** (generative + capture) + README quickstart.
 
 Adapters must never be required to run core tests.
@@ -298,8 +300,9 @@ Adapters must never be required to run core tests.
   `walkthru/ecosystem/reelee/render_target.py` maps the resolved timeline **directly** to
   `PanelView`s and drives an injectable `film_renderer`; it never reconstructs a
   `reelee.Project`, which would bleed reelee's `nw`/`lacing` graph across the firewall.
-- Whether the Python `play()` mirror is the engine, or TS gets its own live engine —
-  [#27](https://github.com/reeleehq/walkthru/issues/27).
+- ~~Whether the Python `play()` mirror is the engine, or TS gets its own live engine~~ —
+  **resolved ([#27](https://github.com/reeleehq/walkthru/issues/27), `DECISIONS.md` §D19):** Python
+  owns `play()`; TS ships the schema and its types.
 - ~~Where the codegen step lives~~ — **resolved (DECISIONS §D10):** a self-contained
   `ts/scripts/codegen.mjs` over the committed JSON Schema (`json-schema-to-zod` + zod v4, refs
   pre-inlined), not reelee-web's `export-schemas`/`lacing` toolchain.

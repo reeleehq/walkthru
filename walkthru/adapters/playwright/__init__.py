@@ -5,8 +5,7 @@ duck-typed Playwright object, so the core stays vendor-free and they are unit-te
 browser; install the optional extra (``pip install walkthru[playwright]``) only to drive a real
 browser. :class:`DomOverlayCueRenderer` is the Python ``CueRenderer`` (cues as DOM overlays), and
 :func:`play_stills` shoots one annotated still per step (for
-:class:`~walkthru.adapters.guide.GuideRenderTarget`); the driver.js ``CueRenderer`` is its TS
-counterpart.
+:class:`~walkthru.adapters.guide.GuideRenderTarget`).
 
 Two recorders: :class:`PlaywrightRecorder` (Playwright's own WebM screencast, any browser) and
 :class:`CdpScreencastRecorder` (Chrome's DevTools screencast: crisp device-resolution frames with

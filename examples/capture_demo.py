@@ -12,7 +12,7 @@ human replays through :func:`walkthru.play` to reproduce exactly the commands th
 This script proves that round-trip.
 
 In a real capture session the invocation stream comes from an ``ActionRecorder`` adapter tapping
-the live command bus (on the TS side, ``acture``'s ``registry.dispatch``); here we simulate it
+the app's live command bus (for example ``acture``'s ``registry.dispatch``); here we simulate it
 with a fixed list so the example stays pure-core and dependency-free.
 
 Run it::

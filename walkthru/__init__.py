@@ -10,8 +10,8 @@ walkthru plays it while recording) and *capture* (a human drives; walkthru recor
 and the underlying command stream into the same document).
 
 See ``PLAN.md``, ``DECISIONS.md``, and the repository's enhancement issues for the design and
-its running development journal. This package currently holds the Python side (schema SSOT +
-core + render hand-off); the live capture/play engine ships separately as ``acture-walkthru``.
+its running development journal. This package holds the schema SSOT, the engine, the
+adapters and the render hand-off; the npm package ``acture-walkthru`` ships the schema and its types.
 
 Quickstart::
 

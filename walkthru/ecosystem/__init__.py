@@ -8,5 +8,7 @@ contract), and ``lacing`` (registering the Demo Document as a body schema). Like
 extra — so the core runs, tests, and publishes with zero hard dependency on any ecosystem package
 (brief §2.1).
 
-Nothing is implemented yet; the reelee ``RenderTarget`` is MVP Stage 5. See ``DECISIONS.md`` §D2/§D3.
+Implemented: :mod:`~walkthru.ecosystem.reelee` (the ``RenderTarget``) and
+:mod:`~walkthru.ecosystem.cosmosgl` (an executor). The ``acture`` capture tap and the ``lacing``
+registration are not. See ``DECISIONS.md`` §D2, §D3 and §D19.
 """
